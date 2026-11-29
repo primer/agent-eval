@@ -64,6 +64,13 @@ The package root exposes schemas including `BenchmarkOutputFileSchema`,
 `ExperimentTrialOutputSchema`, plus discovery and reporting helpers. Use these
 public exports rather than assuming all result shapes are interchangeable.
 
+New benchmark/experiment manifests and trial JSON include `schemaVersion: 1`.
+Use `parseBenchmarkOutputFile` or `parseExperimentOutputFile` when ingesting
+unknown manifests; unversioned legacy output is normalized to version 1 and
+unsupported versions reject. Trial parsers follow the same version policy.
+See [run storage](storage.md) for immutable JSON snapshots, CLI `--store-dir`,
+and the companion Node API for listing runs and loading individual trials.
+
 ## Agent sessions
 
 Sessions record messages, turns, output tokens, premium requests, AI credits, API duration,

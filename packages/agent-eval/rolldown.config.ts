@@ -34,6 +34,7 @@ const config = defineConfig([
       experiment: 'src/experiment.ts',
       index: 'src/index.ts',
       scenario: 'src/scenario.ts',
+      storage: 'src/storage.ts',
     },
     platform: 'node',
     external,

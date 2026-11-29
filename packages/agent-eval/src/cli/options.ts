@@ -73,6 +73,11 @@ const outputDirectoryOption = {
 
 const DEFAULT_OUTPUT_FILE = 'output.json'
 
+const storeDirectoryOption = {
+  type: 'string',
+  description: 'Also save an immutable run snapshot in this storage directory',
+} as const
+
 function getOutputPath(outputDirectory: string, shard?: Shard): string {
   if (shard) {
     return path.join(outputDirectory, `output-${shard.order}.json`)
@@ -119,6 +124,7 @@ export {
   getCopilotToken,
   experimentsOption,
   outputDirectoryOption,
+  storeDirectoryOption,
   getOutputPath,
   planOption,
   scenariosOption,

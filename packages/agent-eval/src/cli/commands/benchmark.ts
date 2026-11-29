@@ -13,6 +13,7 @@ import {createPlanFromManifest, selectPlanTrials, runPlan} from '../../plan'
 import {DefaultHost as host} from '../../host'
 import {debug, info} from '../../logger'
 import {parseShard} from '../../shard'
+import {createRunStore} from '../../storage'
 import {
   benchmarksOption,
   copilotConcurrencyOption,
@@ -22,6 +23,7 @@ import {
   githubCopilotTokenOption,
   getCopilotToken,
   outputDirectoryOption,
+  storeDirectoryOption,
   scenariosOption,
   runnerFilterOption,
   shardOption,
@@ -40,6 +42,7 @@ const benchmarkCommand = defineCommand({
       },
       args: {
         'output-dir': outputDirectoryOption,
+        'store-dir': storeDirectoryOption,
       },
       async run({args}) {
         const outputDirectory = path.resolve(args['output-dir'])
@@ -63,6 +66,7 @@ const benchmarkCommand = defineCommand({
         await writeBenchmarkOutput({
           output,
           outputPath,
+          store: args['store-dir'] ? createRunStore({directory: args['store-dir']}) : undefined,
         })
         const outputFilePaths = outputs.map(outputFile => {
           return outputFile[1]
@@ -146,6 +150,7 @@ const benchmarkCommand = defineCommand({
             'copilot-concurrency': copilotConcurrencyOption,
             'container-concurrency': containerConcurrencyOption,
             'output-dir': outputDirectoryOption,
+            'store-dir': storeDirectoryOption,
             'plan-path': {
               type: 'string',
               description: 'The path to the plan to run',
@@ -214,6 +219,7 @@ const benchmarkCommand = defineCommand({
             await writeBenchmarkOutput({
               output,
               outputPath,
+              store: args['store-dir'] ? createRunStore({directory: args['store-dir']}) : undefined,
             })
             process.stdout.write(`${createBenchmarkReport({benchmark: manifest.benchmark, runPlanResult})}\n`)
           },
@@ -235,6 +241,7 @@ const benchmarkCommand = defineCommand({
           required: true,
         },
         'output-dir': outputDirectoryOption,
+        'store-dir': storeDirectoryOption,
         scenarios: scenariosOption,
         token: githubCopilotTokenOption,
       },
@@ -282,6 +289,7 @@ const benchmarkCommand = defineCommand({
         await writeBenchmarkOutput({
           output,
           outputPath,
+          store: args['store-dir'] ? createRunStore({directory: args['store-dir']}) : undefined,
         })
         process.stdout.write(`${createBenchmarkReport({benchmark, runPlanResult})}\n`)
       },

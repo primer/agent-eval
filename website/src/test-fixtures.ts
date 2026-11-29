@@ -80,6 +80,7 @@ const checks: Array<CheckOutput> = [
 
 function createTrial(overrides: Partial<ExperimentTrialOutput> = {}): ExperimentTrialOutput {
   return {
+    schemaVersion: 1,
     id: 'trial-1',
     runner: 'copilot-cli',
     model: {name: 'gpt-5.6-sol', reasoningEffort: 'medium'},

@@ -262,6 +262,10 @@ const ModelVariantConfigSchema = z.union([
     name: z.literal(models[26].name),
     reasoningEfforts: z.optional(z.array(z.enum(models[26].reasoningEfforts))),
   }),
+  z.object({
+    name: z.literal(models[27].name),
+    reasoningEfforts: z.optional(z.array(z.enum(models[27].reasoningEfforts))),
+  }),
 ])
 
 type ModelVariantConfig = z.infer<typeof ModelVariantConfigSchema>

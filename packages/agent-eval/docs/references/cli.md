@@ -60,26 +60,33 @@ Docker or a Copilot token.
 
 ## Options by scope
 
-| Option                            | Scope and default                                    |
-| :-------------------------------- | :--------------------------------------------------- |
-| `--benchmarks <dir>`              | Benchmark/experiment run/plan and UI; `./benchmarks` |
-| `--experiments <dir>`             | Experiment run/plan and UI; `./experiments`          |
-| `--scenarios <dir>`               | Run, plan, image build, and UI; `./scenarios`        |
-| `--output-dir <dir>`              | Run, plan run, and merge; `./results`                |
-| `--output-path <file>`            | Plan create only; `plan.json`                        |
-| `--plan-path <file>`              | Plan run only; `./plan.json`                         |
-| `--shard <order>/<total>`         | Plan run only; omitted means all trials              |
-| `--runner <runner>`               | Scenario run and plan run; see below                 |
-| `--check <name>`                  | Scenario run only; selects one configured check      |
-| `--copilot-concurrency <n>`, `-c` | Run and plan run; `1`                                |
-| `--container-concurrency <n>`     | Run and plan run; `5`                                |
-| `--docker-image <image>`          | Run and plan run; package default Node image         |
-| `--token <token>`                 | Run and plan run; prefer `COPILOT_GITHUB_TOKEN`      |
-| `--log-level <level>`             | Root option; `info`                                  |
+| Option                            | Scope and default                                                 |
+| :-------------------------------- | :---------------------------------------------------------------- |
+| `--benchmarks <dir>`              | Benchmark/experiment run/plan and UI; `./benchmarks`              |
+| `--experiments <dir>`             | Experiment run/plan and UI; `./experiments`                       |
+| `--scenarios <dir>`               | Run, plan, image build, and UI; `./scenarios`                     |
+| `--output-dir <dir>`              | Run, plan run, and merge; `./results`                             |
+| `--store-dir <dir>`               | Benchmark/experiment run, plan run, and merge; omitted by default |
+| `--output-path <file>`            | Plan create only; `plan.json`                                     |
+| `--plan-path <file>`              | Plan run only; `./plan.json`                                      |
+| `--shard <order>/<total>`         | Plan run only; omitted means all trials                           |
+| `--runner <runner>`               | Scenario run and plan run; see below                              |
+| `--check <name>`                  | Scenario run only; selects one configured check                   |
+| `--copilot-concurrency <n>`, `-c` | Run and plan run; `1`                                             |
+| `--container-concurrency <n>`     | Run and plan run; `5`                                             |
+| `--docker-image <image>`          | Run and plan run; package default Node image                      |
+| `--token <token>`                 | Run and plan run; prefer `COPILOT_GITHUB_TOKEN`                   |
+| `--log-level <level>`             | Root option; `info`                                               |
 
 Concurrency values must be positive integers. Copilot concurrency limits active
 sessions; container concurrency limits active trial containers. Both apply per
 process, so sharding multiplies the aggregate limits. Start small.
+
+`--store-dir` also saves an immutable JSON run snapshot after writing the
+existing result bundle. The directory can be shared across runs and concurrent
+processes. Binary artifacts remain in the output directory; preserve both when
+archiving evidence. See [run storage](storage.md) for the Node API and failure
+semantics.
 
 `--runner` accepts `copilot-cli` or `copilot-sdk`. It selects the backend for a
 standalone scenario run (default: `copilot-cli`) and filters trials in an existing

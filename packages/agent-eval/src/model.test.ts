@@ -83,7 +83,13 @@ test.each([
 
 test.each(models)('$name has an object schema for every registered reasoning effort', ({name, reasoningEfforts}) => {
   const config = {name, reasoningEfforts: [...reasoningEfforts]}
-  expect(ModelVariantConfigSchema.parse(config)).toEqual(config)
+  const parsed = ModelVariantConfigSchema.parse(config)
+  expect(parsed).toEqual(config)
+  expect(getModelVariants([parsed])).toEqual(
+    reasoningEfforts.map(reasoningEffort => {
+      return {name, reasoningEffort}
+    }),
+  )
 })
 
 test('gemini-4-neon supports up to xhigh reasoning effort', () => {

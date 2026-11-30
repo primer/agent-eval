@@ -18,6 +18,32 @@ test('ModelVariantConfigSchema rejects arrays and invalid model configs', () => 
   expect(ModelVariantConfigSchema.safeParse({name: 'gpt-5.4', reasoningEfforts: ['max']}).success).toBe(false)
 })
 
+test('Fusion defaults to the standard tier', () => {
+  for (const input of ['fusion', {name: 'fusion'}, {name: 'fusion', reasoningEfforts: []}]) {
+    const config = ModelVariantConfigSchema.parse(input)
+    expect(getModelVariants([config])).toEqual([{name: 'fusion', reasoningEffort: 'standard'}])
+  }
+})
+
+test('Fusion expands its supported tiers and rejects other efforts', () => {
+  const config = ModelVariantConfigSchema.parse({name: 'fusion', reasoningEfforts: ['standard', 'high', 'max']})
+  const variants = [
+    {name: 'fusion', reasoningEffort: 'standard'},
+    {name: 'fusion', reasoningEffort: 'high'},
+    {name: 'fusion', reasoningEffort: 'max'},
+  ]
+  expect(getModelVariants([config])).toEqual(variants)
+  for (const variant of variants) {
+    expect(ModelVariantSchema.parse(variant)).toEqual(variant)
+  }
+  for (const reasoningEffort of ['low', 'medium', 'xhigh', 'unknown']) {
+    expect(ModelVariantConfigSchema.safeParse({name: 'fusion', reasoningEfforts: [reasoningEffort]}).success).toBe(
+      false,
+    )
+    expect(ModelVariantSchema.safeParse({name: 'fusion', reasoningEffort}).success).toBe(false)
+  }
+})
+
 test.each([
   'claude-fable-5',
   'claude-fable-5.1',
@@ -57,7 +83,30 @@ test.each([
 
 test.each(models)('$name has an object schema for every registered reasoning effort', ({name, reasoningEfforts}) => {
   const config = {name, reasoningEfforts: [...reasoningEfforts]}
-  expect(ModelVariantConfigSchema.parse(config)).toEqual(config)
+  const parsed = ModelVariantConfigSchema.parse(config)
+  expect(parsed).toEqual(config)
+  expect(getModelVariants([parsed])).toEqual(
+    reasoningEfforts.map(reasoningEffort => {
+      return {name, reasoningEffort}
+    }),
+  )
+})
+
+test('gemini-4-neon supports up to xhigh reasoning effort', () => {
+  const name = 'gemini-4-neon' as const
+  const reasoningEfforts = ['low', 'medium', 'high', 'xhigh'] as const
+  const config = {name, reasoningEfforts: [...reasoningEfforts]}
+  expect(ModelVariantConfigSchema.parse(name)).toBe(name)
+  expect(getModelVariants([name])).toEqual([{name, reasoningEffort: 'medium'}])
+  expect(getModelVariants([config])).toEqual(
+    reasoningEfforts.map(reasoningEffort => {
+      return {name, reasoningEffort}
+    }),
+  )
+  for (const reasoningEffort of ['minimal', 'max']) {
+    expect(ModelVariantConfigSchema.safeParse({name, reasoningEfforts: [reasoningEffort]}).success).toBe(false)
+    expect(ModelVariantSchema.safeParse({name, reasoningEffort}).success).toBe(false)
+  }
 })
 
 test('getModelVariants', () => {

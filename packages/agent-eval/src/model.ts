@@ -62,6 +62,10 @@ const models = [
     reasoningEfforts: ['minimal', 'low', 'medium', 'high'],
   },
   {
+    name: 'gemini-4-neon',
+    reasoningEfforts: ['low', 'medium', 'high', 'xhigh'],
+  },
+  {
     name: 'gpt-5.4',
     reasoningEfforts: ['low', 'medium', 'high', 'xhigh'],
   },

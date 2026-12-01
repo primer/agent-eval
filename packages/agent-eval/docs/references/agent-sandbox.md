@@ -66,11 +66,28 @@ to create Linux namespaces. When the sandbox is enabled, agent-eval:
 
 - Adds bubblewrap, slirp4netns, iptables, and iproute2 to the scenario image
   with `apt-get`, so the image must be Debian-based.
-- Starts the container with unconfined seccomp and AppArmor profiles and
-  creates `/dev/net/tun`.
+- Starts the container with Docker's default seccomp profile plus the
+  namespace and mount syscalls that bubblewrap needs: `clone`, `mount`,
+  `pivot_root`, `setns`, `umount2`, and `unshare`. Other syscalls that Docker
+  blocks stay blocked.
+- Sets `no-new-privileges` so the agent cannot gain root through setuid
+  programs.
+- Leaves `/proc` unmasked, because bubblewrap mounts a fresh `/proc` and the
+  kernel refuses that mount while parts of `/proc` are hidden. `/sys` paths
+  that Docker hides by default stay hidden.
+- Creates `/dev/net/tun` for sandboxed network access.
+- Uses the `agent-eval-sandbox` AppArmor profile when Docker uses AppArmor. The
+  profile is Docker's default with mount, `pivot_root`, and user namespace
+  rules added.
 
-Those container settings weaken Docker's isolation of the trial from the host.
-Use the agent sandbox only on hosts where that is acceptable.
+On Docker hosts with AppArmor, such as Ubuntu, load the profile before running
+sandboxed trials. It requires AppArmor 4, for example Ubuntu 24.04 or later:
+
+```sh
+sudo apparmor_parser -r -W node_modules/@primer/agent-eval/profiles/agent-eval-sandbox.apparmor
+```
+
+Trials fail to start with a message that names the profile if it is not loaded.
 
 ## Permissions
 

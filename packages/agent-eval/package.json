@@ -5,7 +5,8 @@
   "files": [
     "bin",
     "dist",
-    "docs"
+    "docs",
+    "profiles"
   ],
   "bin": {
     "agent-eval": "bin/agent-eval"

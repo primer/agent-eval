@@ -4,3 +4,4 @@ dist
 **/.agents/**
 **/*.lock.yml
 .github/workflows/agentics-maintenance.yml
+packages/agent-eval/src/sandbox/profiles/docker-default-seccomp.json

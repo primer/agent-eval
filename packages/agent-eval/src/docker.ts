@@ -3,6 +3,7 @@ import Docker from 'dockerode'
 import tarStream from 'tar-stream'
 import {debug, error as logError} from './logger'
 import {createHash} from 'node:crypto'
+import * as z from 'zod/mini'
 
 const docker = new Docker()
 
@@ -245,6 +246,23 @@ async function createContainer({image, ...rest}: CreateContainerOptions): Promis
   }
 }
 
+const DockerInfoSchema = z.object({
+  SecurityOptions: z._default(z.array(z.string()), []),
+})
+
+let appArmorEnabled: Promise<boolean> | undefined
+
+/**
+ * Whether the Docker daemon applies AppArmor profiles to containers.
+ */
+function isAppArmorEnabled(): Promise<boolean> {
+  appArmorEnabled ??= docker.info().then(info => {
+    const {SecurityOptions} = DockerInfoSchema.parse(info)
+    return SecurityOptions.some(option => option.startsWith('name=apparmor'))
+  })
+  return appArmorEnabled
+}
+
 type CommandResult = {
   stdout: string
   stderr: string
@@ -312,5 +330,14 @@ async function exec({container, ...rest}: ExecOptions): Promise<CommandResult> {
   })
 }
 
-export {createContainer, removeContainer, buildImage, buildImageFromDockerfile, exec, getImageTag, getImageReference}
+export {
+  createContainer,
+  removeContainer,
+  buildImage,
+  buildImageFromDockerfile,
+  exec,
+  getImageTag,
+  getImageReference,
+  isAppArmorEnabled,
+}
 export type {ImageBuild, RunningContainer}

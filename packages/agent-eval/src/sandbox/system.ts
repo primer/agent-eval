@@ -42,22 +42,20 @@ import {DefaultHost, type Host} from '../host'
 import {VirtualSandbox} from './virtual'
 import {resolveContainerPath} from './path'
 import {debug, info} from '../logger'
-import {createContainer, removeContainer, exec, type RunningContainer} from '../docker'
+import {
+  createContainer,
+  removeContainer,
+  exec,
+  isAppArmorEnabled,
+  type ImageBuild,
+  type RunningContainer,
+} from '../docker'
 import {getAgentSandboxImageBuild, getSandboxImageBuild} from './images/sandbox'
 import {globInContainer} from './glob'
+import {AGENT_SANDBOX_APPARMOR_PROFILE, getAgentSandboxHostConfig} from './security'
 
 const DEFAULT_MCP_CONFIG: McpConfigFile = {
   mcpServers: {},
-}
-
-/**
- * Docker's default seccomp and AppArmor profiles block the unprivileged user
- * and network namespaces that Copilot's bubblewrap sandbox creates. The device
- * rule allows the TUN device used for sandboxed network access.
- */
-const AGENT_SANDBOX_HOST_CONFIG = {
-  SecurityOpt: ['seccomp=unconfined', 'apparmor=unconfined'],
-  DeviceCgroupRules: ['c 10:200 rwm'],
 }
 
 class SystemSandbox implements Sandbox {
@@ -68,10 +66,9 @@ class SystemSandbox implements Sandbox {
       : await getSandboxImageBuild({baseImage})
 
     info('Creating container: %s', sandboxImage.tagName)
-    const container = await createContainer({
-      image: sandboxImage,
-      ...(options.agentSandbox ? {HostConfig: AGENT_SANDBOX_HOST_CONFIG} : {}),
-    })
+    const container = options.agentSandbox
+      ? await createAgentSandboxContainer(sandboxImage)
+      : await createContainer({image: sandboxImage})
 
     const sandbox = new SystemSandbox(options.host ?? DefaultHost, container)
     if (options.agentSandbox) {
@@ -597,6 +594,21 @@ class CommandError extends Error {
     this.name = 'CommandError'
     this.command = command
     this.result = result
+  }
+}
+
+async function createAgentSandboxContainer(image: ImageBuild): Promise<RunningContainer> {
+  const appArmor = await isAppArmorEnabled()
+  try {
+    return await createContainer({image, HostConfig: getAgentSandboxHostConfig({appArmor})})
+  } catch (error) {
+    if (!appArmor) {
+      throw error
+    }
+    throw new Error(
+      `Failed to start the agent sandbox container. Docker uses AppArmor on this host, so the "${AGENT_SANDBOX_APPARMOR_PROFILE}" profile must be loaded first: sudo apparmor_parser -r -W node_modules/@primer/agent-eval/profiles/agent-eval-sandbox.apparmor`,
+      {cause: error},
+    )
   }
 }
 

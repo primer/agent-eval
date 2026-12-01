@@ -1,0 +1,57 @@
+# AppArmor profile for agent-eval containers that run Copilot's command sandbox.
+#
+# Based on Docker's docker-default profile from moby/profiles (Apache-2.0). The
+# only additions are the mount, remount, pivot_root, and userns rules that
+# bubblewrap needs to build its sandbox in new user and mount namespaces. The
+# container has no CAP_SYS_ADMIN, so the kernel only permits these operations
+# inside namespaces that the container creates. The /proc and /sys deny rules
+# from docker-default are kept.
+#
+# The userns rule requires AppArmor 4 (for example, Ubuntu 24.04 or later).
+#
+# Load it on the Docker host with:
+#   sudo apparmor_parser -r -W agent-eval-sandbox.apparmor
+
+#include <tunables/global>
+
+profile agent-eval-sandbox flags=(attach_disconnected,mediate_deleted) {
+  #include <abstractions/base>
+
+  network,
+  capability,
+  file,
+  umount,
+  mount,
+  remount,
+  pivot_root,
+  userns,
+  # Host (privileged) processes, including an unconfined dockerd, may send
+  # signals to container processes (for "docker kill").
+  signal (receive) peer=unconfined,
+  # runc may send signals to container processes (for "docker stop").
+  signal (receive) peer=runc,
+  # crun may send signals to container processes (for "docker stop" when used with crun OCI runtime).
+  signal (receive) peer=crun,
+  # Container processes may send signals amongst themselves.
+  signal (send,receive) peer=agent-eval-sandbox,
+
+  deny @{PROC}/* w,   # deny write for all files directly in /proc (not in a subdir)
+  # deny write to files not in /proc/<number>/** or /proc/sys/**
+  deny @{PROC}/{[^1-9],[^1-9][^0-9],[^1-9s][^0-9y][^0-9s],[^1-9][^0-9][^0-9][^0-9/]*}/** w,
+  deny @{PROC}/sys/[^k]** w,  # deny /proc/sys except /proc/sys/k* (effectively /proc/sys/kernel)
+  deny @{PROC}/sys/kernel/{?,??,[^s][^h][^m]**} w,  # deny everything except shm* in /proc/sys/kernel/
+  deny @{PROC}/sysrq-trigger rwklx,
+  deny @{PROC}/kcore rwklx,
+
+  deny /sys/[^f]*/** wklx,
+  deny /sys/f[^s]*/** wklx,
+  deny /sys/fs/[^c]*/** wklx,
+  deny /sys/fs/c[^g]*/** wklx,
+  deny /sys/fs/cg[^r]*/** wklx,
+  deny /sys/firmware/** rwklx,
+  deny /sys/devices/virtual/powercap/** rwklx,
+  deny /sys/kernel/security/** rwklx,
+
+  # suppress ptrace denials when using 'docker ps' or using 'ps' inside a container
+  ptrace (trace,read,tracedby,readby) peer=agent-eval-sandbox,
+}

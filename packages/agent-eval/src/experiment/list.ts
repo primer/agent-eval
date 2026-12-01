@@ -89,6 +89,7 @@ async function listExperiments({
         runners: config.runners,
         scenarios,
         setup: config.setup,
+        agent: config.agent,
         treatments: config.treatments.map(treatment => {
           return createTreatment(treatment)
         }),
@@ -111,6 +112,7 @@ async function listExperiments({
         runners: config.runners,
         benchmark,
         setup: config.setup,
+        agent: config.agent,
         treatments: config.treatments.map(treatment => {
           return createTreatment(treatment)
         }),

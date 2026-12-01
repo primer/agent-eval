@@ -11,7 +11,7 @@ plugins, or execution backends on the same tasks. Use a
 | File and import     | `experiments/<id>.ts`; `defineConfig` from `@primer/agent-eval/experiment`           |
 | Export              | Use a default export; named `experiment` also supported                              |
 | Required fields     | `name`, `description`, `models`, `treatments`, and either `scenarios` or `benchmark` |
-| Optional fields     | `setup`, `runners`                                                                   |
+| Optional fields     | `setup`, `runners`, [`agent`](agent-sandbox.md)                                      |
 | CLI identifier      | Filename without extension, not display `name`                                       |
 | Scenario references | Folder IDs; alternatively `{path, name?}`                                            |
 | Benchmark reference | Benchmark filename ID; selects its capabilities and scenarios                        |

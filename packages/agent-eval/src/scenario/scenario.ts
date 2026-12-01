@@ -1,5 +1,6 @@
 import path from 'node:path'
 import * as z from 'zod/mini'
+import {AgentConfigSchema, type AgentConfig} from '../agent-policy'
 import {CheckSchema, type Check} from '../check'
 import {JudgeSchema, type Judge} from '../judge'
 import {isPathInside} from '../path'
@@ -25,6 +26,7 @@ type Scenario = {
   judges: Array<Judge>
   image: DockerImage
   setup?: TreatmentSetup
+  agent?: AgentConfig
 }
 
 type DockerImage =
@@ -55,6 +57,7 @@ const ScenarioSchema = z.object({
   judges: z._default(z.array(JudgeSchema), []),
   image: DockerImageSchema,
   setup: z.optional(TreatmentSetupSchema),
+  agent: z.optional(AgentConfigSchema),
 }) satisfies z.ZodMiniType<Scenario>
 
 function getScenarioIgnoreFiles(scenario: Scenario): Array<{filepath: string; relativePath: string}> {

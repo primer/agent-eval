@@ -1,5 +1,6 @@
 import path from 'node:path'
 import * as z from 'zod/mini'
+import {AgentConfigSchema} from '../agent-policy'
 import {CheckConfigSchema} from '../check'
 import {JudgeConfigSchema} from '../judge'
 import type {Host} from '../host'
@@ -75,6 +76,7 @@ const ScenarioConfigSchema = z.object({
   judges: z._default(z.array(JudgeConfigSchema), []),
   image: DockerImageConfigInputSchema,
   setup: z.optional(TreatmentSetupSchema),
+  agent: z.optional(AgentConfigSchema),
 })
 
 type ScenarioConfig = z.infer<typeof ScenarioConfigSchema>

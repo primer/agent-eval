@@ -36,6 +36,11 @@ const COPILOT_PLUGIN_SOURCES_DIR = path.posix.join(COPILOT_DIR, 'plugin-sources'
 const AGENT_INSTRUCTIONS_PATH = path.posix.join(CONTAINER_WORKDIR, 'AGENTS.md')
 
 /**
+ * Path for Copilot user settings.
+ */
+const COPILOT_SETTINGS_PATH = path.posix.join(COPILOT_DIR, 'settings.json')
+
+/**
  * Path for MCP server configuration.
  */
 const MCP_CONFIG_PATH = path.posix.join(COPILOT_DIR, 'mcp-config.json')
@@ -68,6 +73,7 @@ export {
   CONTAINER_WORKDIR,
   COPILOT_DIR,
   COPILOT_PLUGIN_SOURCES_DIR,
+  COPILOT_SETTINGS_PATH,
   CUSTOM_AGENTS_DIR,
   MCP_CONFIG_PATH,
   NODE_USER,

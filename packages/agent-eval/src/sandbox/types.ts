@@ -24,6 +24,12 @@ type CommandResult = {
 }
 
 type SandboxCreateOptions = {
+  /**
+   * Prepare the container to run Copilot's agent sandbox. This installs the
+   * sandbox prerequisites and relaxes container security options so that the
+   * agent can create its own namespaces.
+   */
+  agentSandbox?: boolean
   dockerImage?: ImageBuild
   host?: Host
 }

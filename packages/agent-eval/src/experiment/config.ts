@@ -1,4 +1,5 @@
 import * as z from 'zod/mini'
+import {AgentConfigSchema} from '../agent-policy'
 import {CopilotRunnerConfigSchema} from '../copilot-runner'
 import {ModelVariantConfigSchema} from '../model'
 import {ControlTreatment, TreatmentConfigSchema, TreatmentSetupSchema} from '../treatment'
@@ -11,6 +12,7 @@ const BenchmarkExperimentConfig = z.strictObject({
   runners: CopilotRunnerConfigSchema,
   benchmark: z.string().check(z.minLength(1)),
   setup: z.optional(TreatmentSetupSchema),
+  agent: z.optional(AgentConfigSchema),
   treatments: z.array(TreatmentConfigSchema).check(
     z.refine(
       treatments => {
@@ -39,6 +41,7 @@ const ScenarioExperimentConfig = z.strictObject({
   runners: CopilotRunnerConfigSchema,
   scenarios: z.array(z.union([z.string(), InlineScenarioConfigSchema])),
   setup: z.optional(TreatmentSetupSchema),
+  agent: z.optional(AgentConfigSchema),
   treatments: z.array(TreatmentConfigSchema).check(
     z.refine(
       treatments => {

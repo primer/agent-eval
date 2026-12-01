@@ -3,6 +3,7 @@ import Queue from 'p-queue'
 import {expect, test, vi} from 'vitest'
 import {VirtualHost} from '../host'
 import {AGENTS_DIR, COPILOT_DIR, VirtualSandbox, type Sandbox} from '../sandbox'
+import {DefaultAgentPolicy} from '../agent-policy'
 import {ControlTreatment} from '../treatment'
 import {runTrial} from './run'
 import type {Trial} from './trial'
@@ -18,6 +19,7 @@ async function createLifecycleFixture(runner: Trial['runner'] = 'copilot-sdk') {
     id: 'trial',
     model: {name: 'gpt-5.5', reasoningEffort: 'high'},
     runner,
+    agent: DefaultAgentPolicy,
     treatment: {...ControlTreatment},
     scenario: {
       id: 'example',
@@ -228,6 +230,7 @@ test.each(['copilot-cli', 'copilot-sdk'] as const)(
       id: 'trial',
       model: {name: 'gpt-5.5', reasoningEffort: 'high'},
       runner,
+      agent: DefaultAgentPolicy,
       treatment: ControlTreatment,
       scenario: {
         id: 'example',
@@ -383,6 +386,7 @@ test.each(['copilot-cli', 'copilot-sdk'] as const)(
         id: 'trial',
         model: {name: 'gpt-5.5', reasoningEffort: 'high'},
         runner,
+        agent: DefaultAgentPolicy,
         treatment: ControlTreatment,
         scenario: {
           id: 'example',

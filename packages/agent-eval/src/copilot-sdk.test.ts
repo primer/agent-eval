@@ -62,6 +62,12 @@ const sessionCases = [
     expected: {capi: {fusionTier: 'max'}},
     failed: false,
   },
+  {
+    model: 'gpt-5.5',
+    options: {reasoningEffort: 'high', sandboxConfig: {enabled: true}},
+    expected: {reasoningEffort: 'high', sandboxConfig: {enabled: true}},
+    failed: false,
+  },
 ]
 
 test.each(sessionCases)('runs SDK script for $model (failure: $failed)', async ({model, options, expected, failed}) => {

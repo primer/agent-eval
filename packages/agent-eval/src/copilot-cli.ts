@@ -1,8 +1,15 @@
 import {randomUUID} from 'node:crypto'
 import * as z from 'zod/mini'
+import {
+  DefaultAgentPolicy,
+  getCopilotCliPermissionArgs,
+  getCopilotSandboxSettings,
+  type AgentPolicy,
+  type EnabledAgentSandboxPolicy,
+} from './agent-policy'
 import {getCopilotTelemetryEnv} from './copilot-runner'
 import type {ModelVariant} from './model'
-import {COPILOT_DIR, NODE_USER} from './sandbox/constants'
+import {COPILOT_DIR, COPILOT_SETTINGS_PATH, NODE_USER} from './sandbox/constants'
 import type {Sandbox} from './sandbox/types'
 
 const ToolArgumentsSchema = z.union([z.string(), z.record(z.string(), z.unknown())])
@@ -436,18 +443,51 @@ const UsageOutputSchema = z.object({
   ),
 })
 
+const CopilotSettingsSchema = z.looseObject({
+  sandbox: z.optional(z.looseObject({})),
+})
+
+/**
+ * Applies the sandbox policy to Copilot's user settings for one invocation and
+ * returns a function that restores the previous settings, so later Copilot
+ * invocations, such as judges, are not sandboxed.
+ */
+async function applyCopilotCliSandboxSettings(
+  sandbox: Sandbox,
+  policy: EnabledAgentSandboxPolicy,
+): Promise<() => Promise<void>> {
+  const previous = (await sandbox.exists(COPILOT_SETTINGS_PATH)) ? await sandbox.readFile(COPILOT_SETTINGS_PATH) : null
+  const settings = previous === null || previous.trim() === '' ? {} : CopilotSettingsSchema.parse(JSON.parse(previous))
+  await sandbox.writeFile(
+    COPILOT_SETTINGS_PATH,
+    JSON.stringify({...settings, sandbox: {...settings.sandbox, ...getCopilotSandboxSettings(policy)}}, null, 2),
+  )
+
+  return async () => {
+    if (previous === null) {
+      await sandbox.runCommand('rm', ['-f', '--', COPILOT_SETTINGS_PATH], {user: NODE_USER})
+    } else {
+      await sandbox.writeFile(COPILOT_SETTINGS_PATH, previous)
+    }
+  }
+}
+
 async function runCopilotCli({
   sandbox,
   prompt,
   model,
   copilotToken,
+  agent = DefaultAgentPolicy,
 }: {
   sandbox: Sandbox
   prompt: string
   model: ModelVariant
   copilotToken: string
+  agent?: AgentPolicy
 }): Promise<Array<Message>> {
   const usagePath = `${COPILOT_DIR}/usage-${randomUUID()}.json`
+  const restoreSettings =
+    agent.sandbox.type === 'Enabled' ? await applyCopilotCliSandboxSettings(sandbox, agent.sandbox) : undefined
   try {
     const output = await sandbox.runCommand(
       '/opt/agent-eval/copilot/bin/copilot',
@@ -460,7 +500,9 @@ async function runCopilotCli({
         model.reasoningEffort,
         '--mode',
         'autopilot',
-        '--allow-all',
+        ...getCopilotCliPermissionArgs(agent.permissions),
+        // An explicit flag makes sandboxed commands fail instead of silently running unsandboxed.
+        ...(agent.sandbox.type === 'Enabled' ? ['--sandbox'] : []),
         '--output-format',
         'json',
         '--usage-output-file',
@@ -486,6 +528,7 @@ async function runCopilotCli({
     })
   } finally {
     await sandbox.runCommand('rm', ['-f', '--', usagePath], {user: NODE_USER})
+    await restoreSettings?.()
   }
 }
 

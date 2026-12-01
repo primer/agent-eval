@@ -1,3 +1,4 @@
+import {DefaultAgentPolicy, getCopilotSandboxSettings, type AgentPolicy} from './agent-policy'
 import {parseMessage, type Message} from './copilot-cli'
 import {getCopilotTelemetryEnv} from './copilot-runner'
 import type {ModelVariant} from './model'
@@ -102,6 +103,9 @@ async function main() {
     if (config.fusionTier) {
       sessionConfig.capi = {fusionTier: config.fusionTier}
     }
+    if (config.sandboxConfig) {
+      sessionConfig.sandboxConfig = config.sandboxConfig
+    }
 
     const session = await client.createSession(sessionConfig)
     sessionId = session.sessionId
@@ -156,11 +160,13 @@ async function runCopilotSdk({
   prompt,
   model,
   copilotToken,
+  agent = DefaultAgentPolicy,
 }: {
   sandbox: Sandbox
   prompt: string
   model: ModelVariant
   copilotToken: string
+  agent?: AgentPolicy
 }): Promise<Array<Message>> {
   await sandbox.writeFile(
     COPILOT_SDK_RUNNER_CONFIG_PATH,
@@ -170,6 +176,7 @@ async function runCopilotSdk({
       prompt,
       ...(model.name === 'fusion' ? {fusionTier: model.reasoningEffort} : {reasoningEffort: model.reasoningEffort}),
       timeoutMs: 60 * 60 * 1000,
+      ...(agent.sandbox.type === 'Enabled' ? {sandboxConfig: getCopilotSandboxSettings(agent.sandbox)} : {}),
     }),
   )
   const output = await sandbox.runCommand(

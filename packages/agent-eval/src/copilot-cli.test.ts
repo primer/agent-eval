@@ -1,5 +1,6 @@
 import {describe, expect, test, vi} from 'vitest'
 import {getAgentSession} from './agent'
+import {DefaultAgentPolicy} from './agent-policy'
 import {KNOWN_MESSAGE_TYPES, KnownMessageSchema, parseMessage, runCopilotCli} from './copilot-cli'
 import {VirtualHost} from './host'
 import {COPILOT_DIR, NODE_USER, VirtualSandbox, type Sandbox} from './sandbox'
@@ -449,6 +450,48 @@ describe(runCopilotCli, () => {
       sessionDurationMs: 456,
     })
     expect(await sandbox.exists(usagePath)).toBe(false)
+  })
+
+  test('runs in the agent sandbox and restores previous settings afterward', async () => {
+    const previous = JSON.stringify({banner: 'never', sandbox: {allowBypass: false}})
+    const host = VirtualHost.create({[`${COPILOT_DIR}/settings.json`]: previous})
+    await using sandbox: Sandbox = await VirtualSandbox.create({host})
+    let args: Array<string> = []
+    let settings: unknown
+    vi.spyOn(sandbox, 'runCommand').mockImplementation(async (command, commandArgs = []) => {
+      if (command === '/opt/agent-eval/copilot/bin/copilot') {
+        args = commandArgs
+        settings = JSON.parse(await sandbox.readFile(`${COPILOT_DIR}/settings.json`))
+        await sandbox.writeFile(commandArgs[commandArgs.indexOf('--usage-output-file') + 1], '{"modelMetrics":{}}')
+      }
+      return {exitCode: 0, stderr: '', stdout: ''}
+    })
+
+    await runCopilotCli({
+      sandbox,
+      copilotToken: 'test-token',
+      prompt: 'Build a page',
+      model: {name: 'gpt-5.5', reasoningEffort: 'high'},
+      agent: {
+        sandbox: {
+          type: 'Enabled',
+          filesystem: {readwritePaths: [], readonlyPaths: [], deniedPaths: ['/secrets']},
+          network: {allowOutbound: false, allowedHosts: [], blockedHosts: []},
+        },
+        permissions: {...DefaultAgentPolicy.permissions, denyTools: ['shell(git push)']},
+      },
+    })
+
+    expect(args).toEqual(expect.arrayContaining(['--allow-all', '--deny-tool=shell(git push)', '--sandbox']))
+    expect(settings).toEqual({
+      banner: 'never',
+      sandbox: {
+        allowBypass: false,
+        enabled: true,
+        userPolicy: {filesystem: {deniedPaths: ['/secrets']}, network: {allowOutbound: false}},
+      },
+    })
+    expect(await sandbox.readFile(`${COPILOT_DIR}/settings.json`)).toBe(previous)
   })
 
   test('rejects malformed usage and still removes the temporary file', async () => {

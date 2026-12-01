@@ -17,6 +17,7 @@ not a prerequisite for every operation.
 | Create a task, starting workspace, or custom image          | [Scenarios](references/scenarios.md)                                                                            |
 | Add deterministic grading or a subjective rubric            | [Checks](references/checks.md) or [judges](references/judges.md)                                                |
 | Select models, effort, or execution backends                | [Models and runners](references/models-and-runners.md)                                                          |
+| Sandbox the agent or restrict its tools, files, or network  | [Agent sandbox and permissions](references/agent-sandbox.md)                                                    |
 | Install resources, search files, or run commands in a trial | [Sandbox](references/sandbox.md)                                                                                |
 | Inspect a run matrix, shard, or merge                       | [Plans](references/plans.md)                                                                                    |
 | Read results or diagnose agent behavior                     | [Trials and results](references/trials-and-results.md), [experiment reports](references/experiments.md#reports) |

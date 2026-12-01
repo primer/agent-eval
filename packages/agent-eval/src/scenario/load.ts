@@ -52,6 +52,10 @@ async function loadScenario({
     setup: config.setup ? config.setup : config.image ? undefined : defaultScenarioSetup,
   }
 
+  if (config.agent) {
+    scenario.agent = config.agent
+  }
+
   if (config.description) {
     scenario.description = config.description
   }

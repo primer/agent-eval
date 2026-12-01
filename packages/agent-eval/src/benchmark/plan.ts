@@ -9,6 +9,7 @@ import type {Benchmark, Capability} from './benchmark'
 import {ModelVariantSchema} from '../model'
 import type {Host} from '../host'
 import {getBenchmark} from './get'
+import {resolveAgentPolicy} from '../agent-policy'
 
 type CreateBenchmarkPlanOptions = {
   benchmark: Benchmark
@@ -44,6 +45,7 @@ function createBenchmarkPlan({benchmark}: CreateBenchmarkPlanOptions): Plan<Benc
                 treatment,
                 model,
                 runner,
+                agent: resolveAgentPolicy({configs: [benchmark.agent, scenario.agent], runner}),
                 capability,
                 setup: capability.setup,
               }
@@ -181,6 +183,7 @@ async function parseBenchmarkPlanManifest({
         capability,
         model,
         runner: trial.runner,
+        agent: resolveAgentPolicy({configs: [benchmark.agent, scenario.agent], runner: trial.runner}),
         scenario,
         treatment,
         setup: capability.setup,

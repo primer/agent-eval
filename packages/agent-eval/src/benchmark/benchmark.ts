@@ -3,6 +3,7 @@ import {type ModelVariant} from '../model'
 import type {Scenario} from '../scenario/scenario'
 import type {TreatmentSetup} from '../treatment'
 import {hash} from '../hash'
+import type {AgentConfig} from '../agent-policy'
 
 type Capability = {
   id: string
@@ -19,6 +20,7 @@ type Benchmark = {
   models: Array<ModelVariant>
   runners: BenchmarkConfig['runners']
   setup?: TreatmentSetup
+  agent?: AgentConfig
   capabilities: Array<Capability>
 }
 

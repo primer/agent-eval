@@ -1,5 +1,6 @@
 import path from 'node:path'
 import * as z from 'zod/mini'
+import {AgentConfigSchema} from '../agent-policy'
 import {TreatmentSetupSchema} from '../treatment'
 import {ModelVariantConfigSchema} from '../model'
 import {CopilotRunnerConfigSchema} from '../copilot-runner'
@@ -49,6 +50,7 @@ const BenchmarkConfigSchema = z.object({
   models: z.array(ModelVariantConfigSchema),
   runners: CopilotRunnerConfigSchema,
   setup: z.optional(TreatmentSetupSchema),
+  agent: z.optional(AgentConfigSchema),
   capabilities: z.array(CapabilityConfigSchema).check(
     z.refine(
       capabilities => {

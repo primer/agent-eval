@@ -1,4 +1,5 @@
 import * as z from 'zod/mini'
+import {AgentPolicySchema, DefaultAgentPolicy} from '../agent-policy'
 import {CopilotRunnerSchema} from '../copilot-runner'
 import {ScenarioSchema} from '../scenario/scenario'
 import {ModelVariantSchema} from '../model'
@@ -14,6 +15,7 @@ const TrialSchema = z.object({
   treatment: TreatmentSchema,
   model: ModelVariantSchema,
   runner: CopilotRunnerSchema,
+  agent: z._default(AgentPolicySchema, DefaultAgentPolicy),
   setup: z.optional(TreatmentSetupSchema),
 })
 

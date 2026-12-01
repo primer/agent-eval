@@ -176,6 +176,7 @@ const taskStage = {
           prompt: trial.scenario.prompt,
           model: trial.model,
           copilotToken,
+          agent: trial.agent,
         })
       }
 
@@ -184,6 +185,7 @@ const taskStage = {
         prompt: trial.scenario.prompt,
         model: trial.model,
         copilotToken,
+        agent: trial.agent,
       })
     })
 

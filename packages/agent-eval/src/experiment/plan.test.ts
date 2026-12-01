@@ -331,3 +331,42 @@ test.each([{runners: []}, {runners: ['sdk']}, {runners: ['unknown']}])(
     ).toBe(false)
   },
 )
+
+test('resolves agent policies from experiment and scenario configs, including saved plans', async () => {
+  const host = VirtualHost.create({
+    '/experiments/example.ts': `export default ${JSON.stringify({
+      name: 'Example',
+      description: 'Sandbox the agent',
+      models: ['gpt-5.5'],
+      scenarios: ['example'],
+      treatments: [],
+      agent: {sandbox: {network: {allowOutbound: false}}, permissions: {denyTools: ['shell(git push)']}},
+    })}`,
+    '/scenarios/example/package.json': '{}',
+    '/scenarios/example/scenario.config.ts': `export default ${JSON.stringify({
+      prompt: 'Create a page',
+      agent: {sandbox: {filesystem: {deniedPaths: ['/secrets']}}},
+    })}`,
+  })
+  const options = {
+    host,
+    benchmarksDirectory: '/benchmarks',
+    experimentsDirectory: '/experiments',
+    scenariosDirectory: '/scenarios',
+  }
+  const experiment = await getExperiment({...options, name: 'example'})
+
+  const plan = createExperimentPlan({experiment})
+  const manifest = createExperimentPlanManifest({experiment, plan})
+  const parsed = await parseExperimentPlanManifest({...options, contents: JSON.stringify(manifest)})
+
+  expect(plan.trials[0].agent).toEqual({
+    sandbox: {
+      type: 'Enabled',
+      filesystem: {readwritePaths: [], readonlyPaths: [], deniedPaths: ['/secrets']},
+      network: {allowOutbound: false, allowedHosts: [], blockedHosts: []},
+    },
+    permissions: expect.objectContaining({allowAllTools: true, denyTools: ['shell(git push)']}),
+  })
+  expect(parsed.trials).toEqual(plan.trials)
+})

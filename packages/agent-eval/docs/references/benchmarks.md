@@ -10,7 +10,7 @@ time. Use an [experiment](experiments.md) to compare multiple interventions.
 | File and import      | `benchmarks/<id>.ts`; `defineConfig` from `@primer/agent-eval/benchmark` |
 | Export               | Named `benchmark` or default                                             |
 | Required fields      | `name`, `description`, `models`, `capabilities`                          |
-| Optional fields      | `setup`, `runners`                                                       |
+| Optional fields      | `setup`, `runners`, [`agent`](agent-sandbox.md)                          |
 | CLI identifier       | Filename without extension, not display `name`                           |
 | Automatic treatments | `Control` and `Benchmark`                                                |
 

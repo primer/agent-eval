@@ -119,6 +119,7 @@ async function runPlan<T extends Trial>({
             scenario: trial.scenario,
           })
           await using sandbox = await host.createSandbox({
+            agentSandbox: trial.agent.sandbox.type === 'Enabled',
             dockerImage,
           })
           const result = await runTrial({

@@ -43,25 +43,50 @@ import {VirtualSandbox} from './virtual'
 import {resolveContainerPath} from './path'
 import {debug, info} from '../logger'
 import {createContainer, removeContainer, exec, type RunningContainer} from '../docker'
-import {getSandboxImageBuild} from './images/sandbox'
+import {getAgentSandboxImageBuild, getSandboxImageBuild} from './images/sandbox'
 import {globInContainer} from './glob'
 
 const DEFAULT_MCP_CONFIG: McpConfigFile = {
   mcpServers: {},
 }
 
+/**
+ * Docker's default seccomp and AppArmor profiles block the unprivileged user
+ * and network namespaces that Copilot's bubblewrap sandbox creates. The device
+ * rule allows the TUN device used for sandboxed network access.
+ */
+const AGENT_SANDBOX_HOST_CONFIG = {
+  SecurityOpt: ['seccomp=unconfined', 'apparmor=unconfined'],
+  DeviceCgroupRules: ['c 10:200 rwm'],
+}
+
 class SystemSandbox implements Sandbox {
   static async create(options: SandboxCreateOptions = {}) {
-    const sandboxImage = await getSandboxImageBuild({
-      baseImage: options.dockerImage?.tagName ?? DEFAULT_DOCKER_IMAGE,
-    })
+    const baseImage = options.dockerImage?.tagName ?? DEFAULT_DOCKER_IMAGE
+    const sandboxImage = options.agentSandbox
+      ? await getAgentSandboxImageBuild({baseImage})
+      : await getSandboxImageBuild({baseImage})
 
     info('Creating container: %s', sandboxImage.tagName)
     const container = await createContainer({
       image: sandboxImage,
+      ...(options.agentSandbox ? {HostConfig: AGENT_SANDBOX_HOST_CONFIG} : {}),
     })
 
-    return new SystemSandbox(options.host ?? DefaultHost, container)
+    const sandbox = new SystemSandbox(options.host ?? DefaultHost, container)
+    if (options.agentSandbox) {
+      try {
+        // Copilot's Linux sandbox uses slirp4netns, which needs a TUN device.
+        await sandbox.runCommand('sh', ['-c', 'mkdir -p /dev/net && mknod -m 666 /dev/net/tun c 10 200'], {
+          user: 'root',
+        })
+      } catch (error) {
+        await removeContainer(container)
+        throw error
+      }
+    }
+
+    return sandbox
   }
 
   #container: RunningContainer

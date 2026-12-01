@@ -17,15 +17,15 @@ evaluation. Benchmarks and experiments reuse the same scenario across treatments
 
 ## Contract
 
-| Item              | Rule                                                              |
-| :---------------- | :---------------------------------------------------------------- |
-| Required files    | `package.json` and `scenario.config.ts`                           |
-| Import and export | `defineConfig` from `@primer/agent-eval/scenario`; default export |
-| Required field    | `prompt`, passed to the implementation agent                      |
-| Optional fields   | `description`, `tags`, `checks`, `judges`, `image`, `setup`       |
-| Defaults          | Empty tags, checks, and judges                                    |
-| Identity          | Directory name by default                                         |
-| Evaluation files  | Declare in check/judge `files`; restored during evaluation        |
+| Item              | Rule                                                                 |
+| :---------------- | :------------------------------------------------------------------- |
+| Required files    | `package.json` and `scenario.config.ts`                              |
+| Import and export | `defineConfig` from `@primer/agent-eval/scenario`; default export    |
+| Required field    | `prompt`, passed to the implementation agent                         |
+| Optional fields   | `description`, `tags`, `checks`, `judges`, `image`, `setup`, `agent` |
+| Defaults          | Empty tags, checks, and judges                                       |
+| Identity          | Directory name by default                                            |
+| Evaluation files  | Declare in check/judge `files`; restored during evaluation           |
 
 Add [checks](checks.md), [judges](judges.md), or both before treating a run as a
 quality evaluation. Empty graders are valid configuration but provide no

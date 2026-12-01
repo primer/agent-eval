@@ -50,6 +50,27 @@ export default defineConfig({
 })
 ```
 
+### Agent sandbox and permissions
+
+Set `agent` to restrict what the implementation agent can do. `agent.sandbox`
+runs the agent in Copilot's sandbox with optional filesystem and network rules,
+and `agent.permissions` maps to Copilot's tool, path, and URL permission flags.
+By default, the sandbox is off and every permission is granted.
+
+```ts
+export default defineConfig({
+  // ...
+  agent: {
+    sandbox: {network: {allowOutbound: false}},
+    permissions: {denyTools: ['shell(git push)']},
+  },
+})
+```
+
+Benchmarks and scenarios accept the same field. Scenario settings take precedence
+over experiment settings, which take precedence over benchmark settings; rule
+lists from every level are combined.
+
 ## CLI
 
 You can interact with experiments using the `experiments` subcommand of the `agent-eval` CLI. This sub-command gives you access to run experiments, create run plans to use for sharding, or merge the results of a plan.

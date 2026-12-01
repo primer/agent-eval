@@ -10,6 +10,7 @@ import type {Experiment} from './experiment'
 import {getExperiment} from './get'
 import {exhaustiveCheck} from '../exhaustive'
 import type {Capability} from '../benchmark/benchmark'
+import {resolveAgentPolicy} from '../agent-policy'
 
 type BenchmarkTrial = Trial & {
   capability: Capability
@@ -37,6 +38,7 @@ function createExperimentPlan({experiment}: CreateExperimentPlanOptions): Plan<S
                 treatment,
                 model,
                 runner,
+                agent: resolveAgentPolicy({configs: [experiment.agent, scenario.agent], runner}),
                 setup: experiment.setup,
               }
             })
@@ -65,6 +67,10 @@ function createExperimentPlan({experiment}: CreateExperimentPlanOptions): Plan<S
                   treatment,
                   model,
                   runner,
+                  agent: resolveAgentPolicy({
+                    configs: [experiment.benchmark.agent, experiment.agent, scenario.agent],
+                    runner,
+                  }),
                   capability,
                   setup: composeTreatmentSetup(experiment.setup, capability.setup),
                 }
@@ -210,6 +216,7 @@ async function parseExperimentPlanManifest({
           id: trial.id,
           model,
           runner: trial.runner,
+          agent: resolveAgentPolicy({configs: [experiment.agent, scenario.agent], runner: trial.runner}),
           scenario,
           treatment,
           setup: experiment.setup,
@@ -268,6 +275,10 @@ async function parseExperimentPlanManifest({
           id: trial.id,
           model,
           runner: trial.runner,
+          agent: resolveAgentPolicy({
+            configs: [experiment.benchmark.agent, experiment.agent, scenario.agent],
+            runner: trial.runner,
+          }),
           scenario,
           capability,
           treatment,

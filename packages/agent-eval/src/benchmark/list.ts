@@ -98,6 +98,7 @@ async function listBenchmarks({
       models: getModelVariants(config.models),
       runners: config.runners,
       setup: config.setup,
+      agent: config.agent,
       capabilities,
     })
   }

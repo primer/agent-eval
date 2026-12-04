@@ -72,10 +72,13 @@ the fixture outside that workspace.
 
 By default, the harness builds an image containing the scenario files. Its
 default scenario setup replaces the package name with `example`, removes
-`devDependencies.@primer/agent-eval`, runs `npm install`, and then runs
-`npm run build --if-present`. Do not use other unresolved workspace dependencies
-or require files outside the fixture. Dependencies for tests belong in the
-fixture manifest even though their tests are withheld.
+`devDependencies.@primer/agent-eval`, installs dependencies, and runs the
+`build` script when present. It uses npm by default. When `package.json` declares
+a versioned `packageManager`, mise installs and runs that package manager
+version and honors Corepack-style integrity suffixes. Do not use other
+unresolved workspace dependencies or require files outside the fixture.
+Dependencies for tests belong in the fixture manifest even though their tests
+are withheld.
 
 Scenario setup runs before shared and treatment setup. The starting project
 must build successfully. This is not a post-implementation build check;

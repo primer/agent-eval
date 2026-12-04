@@ -188,8 +188,8 @@ async function buildScenarioImage({host = DefaultHost, scenario}: BuildScenarioI
 const defaultScenarioSetup: TreatmentSetup = async ({sandbox}) => {
   const packageJson = PackageJsonSchema.parse(JSON.parse(await sandbox.readFile('package.json')))
   const packageManager = parsePackageManager(packageJson.packageManager)
-  const command = packageManager.specifier ? 'corepack' : 'npm'
-  const commandArgs = packageManager.specifier ? [packageManager.specifier] : []
+  const command = packageManager.specifier ? 'mise' : 'npm'
+  const commandArgs = packageManager.specifier ? ['exec', '--', packageManager.name] : []
 
   info('Obfuscating package name')
   await sandbox.runCommand('npm', ['pkg', 'set', `name=example`], {
@@ -203,14 +203,12 @@ const defaultScenarioSetup: TreatmentSetup = async ({sandbox}) => {
 
   info('Installing dependencies')
   await sandbox.runCommand(command, [...commandArgs, 'install'], {
-    ...(command === 'corepack' ? {env: {COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'}} : {}),
     user: NODE_USER,
   })
 
   if (packageJson.scripts?.build) {
     info('Running build script')
     await sandbox.runCommand(command, [...commandArgs, 'run', 'build'], {
-      ...(command === 'corepack' ? {env: {COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'}} : {}),
       user: NODE_USER,
     })
   }

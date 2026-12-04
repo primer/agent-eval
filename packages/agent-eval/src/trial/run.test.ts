@@ -2,7 +2,7 @@ import path from 'node:path'
 import Queue from 'p-queue'
 import {expect, test, vi} from 'vitest'
 import {VirtualHost} from '../host'
-import {AGENTS_DIR, COPILOT_DIR, VirtualSandbox, type Sandbox} from '../sandbox'
+import {AGENTS_DIR, COPILOT_DIR, SKILLS_DIR, VirtualSandbox, type Sandbox} from '../sandbox'
 import {ControlTreatment} from '../treatment'
 import {runTrial} from './run'
 import type {Trial} from './trial'
@@ -54,7 +54,10 @@ async function createLifecycleFixture(runner: Trial['runner'] = 'copilot-sdk') {
     if (command === '/opt/agent-eval/copilot/bin/copilot') {
       return {exitCode: 1, stderr: 'capture failed', stdout: ''}
     }
-    if (['npm', 'npx', 'rm'].includes(command)) {
+    if (command === 'printenv') {
+      return {exitCode: 0, stderr: '', stdout: '/home/node/.npm-global/bin:/usr/bin\n'}
+    }
+    if (['npm', 'npx', 'cp', 'mv', 'rm'].includes(command)) {
       return {exitCode: 0, stderr: '', stdout: ''}
     }
     throw new Error(`Unexpected command: ${command}`)
@@ -153,6 +156,127 @@ test('runTrial preserves failed evaluation data and saves artifacts when walkthr
   await expect(
     fixture.host.fs.promises.readFile(`${result.artifacts.workspaceDirectory}/package.json`, 'utf8'),
   ).resolves.toBe('{}')
+})
+
+test('activates the bundled browser only after the task finishes', async () => {
+  const fixture = await createLifecycleFixture()
+  await using sandbox = fixture.sandbox
+  await sandbox.writeFile('agent-browser.json', '{"userAgent":"project"}')
+
+  await runTrial({...fixture, sandbox})
+
+  const calls = fixture.runCommand.mock.calls
+  const taskIndex = calls.findIndex(([command]) => {
+    return command === '/opt/agent-eval/node/bin/node'
+  })
+  const skillIndex = calls.findIndex(([command]) => {
+    return command === 'cp'
+  })
+  const captureIndex = calls.findIndex(([command]) => {
+    return command === '/opt/agent-eval/copilot/bin/copilot'
+  })
+  expect(taskIndex).toBeGreaterThanOrEqual(0)
+  expect(skillIndex).toBeGreaterThan(taskIndex)
+  expect(captureIndex).toBeGreaterThan(skillIndex)
+  expect(calls[skillIndex]).toEqual([
+    'cp',
+    ['-R', '/opt/agent-eval/agent-browser/skills/agent-browser', `${SKILLS_DIR}/agent-browser`],
+    {user: '1000:1000'},
+  ])
+  expect(calls[captureIndex]?.[2]?.env?.PATH).toBe(
+    '/opt/agent-eval/agent-browser/bin:/home/node/.npm-global/bin:/usr/bin',
+  )
+  expect(calls[captureIndex]?.[2]?.env?.AGENT_BROWSER_EXECUTABLE_PATH).toBe('/usr/bin/chromium')
+  await expect(sandbox.readFile('agent-browser.json')).resolves.toBe('{"userAgent":"project"}')
+  expect(
+    calls.some(([command]) => {
+      return command === 'npm' || command === 'npx'
+    }),
+  ).toBe(false)
+})
+
+test.each(['cp', '/opt/agent-eval/copilot/bin/copilot'])(
+  'restores an existing browser skill when %s fails',
+  async failedCommand => {
+    const fixture = await createLifecycleFixture()
+    const skillDirectory = `${SKILLS_DIR}/agent-browser`
+    await fixture.host.fs.promises.mkdir(skillDirectory, {recursive: true})
+    await fixture.host.fs.promises.mkdir('/tmp', {recursive: true})
+    await fixture.host.fs.promises.writeFile(`${skillDirectory}/SKILL.md`, 'original skill')
+    const command = fixture.runCommand.getMockImplementation()!
+    const error = new Error('capture setup failed')
+    fixture.runCommand.mockImplementation(async (...args) => {
+      const [name, commandArgs = []] = args
+      if (name === 'mv') {
+        await fixture.host.fs.promises.rename(commandArgs[0]!, commandArgs[1]!)
+      }
+      if (name === 'cp') {
+        await fixture.host.fs.promises.mkdir(commandArgs[2]!, {recursive: true})
+        await fixture.host.fs.promises.writeFile(`${commandArgs[2]}/SKILL.md`, 'walkthrough skill')
+      }
+      if (name === 'rm') {
+        await fixture.host.fs.promises.rm(commandArgs[1]!, {recursive: true, force: true})
+      }
+      if (args[0] === failedCommand) {
+        throw error
+      }
+      return await command(...args)
+    })
+    await using sandbox = fixture.sandbox
+
+    await expect(runTrial({...fixture, sandbox})).rejects.toBe(error)
+
+    await expect(fixture.host.fs.promises.readFile(`${skillDirectory}/SKILL.md`, 'utf8')).resolves.toBe(
+      'original skill',
+    )
+    expect(await fixture.host.fs.promises.readdir('/tmp')).toEqual([])
+  },
+)
+
+test('restores a dangling browser skill symlink after capture', async () => {
+  const fixture = await createLifecycleFixture()
+  const skillDirectory = `${SKILLS_DIR}/agent-browser`
+  await fixture.host.fs.promises.mkdir(SKILLS_DIR, {recursive: true})
+  await using sandbox = fixture.sandbox
+  const readdir = sandbox.readdir.bind(sandbox)
+  vi.spyOn(sandbox, 'readdir').mockImplementation(async directory => {
+    if (directory === SKILLS_DIR) {
+      return ['agent-browser']
+    }
+    return await readdir(directory)
+  })
+
+  await runTrial({...fixture, sandbox})
+
+  const moves = fixture.runCommand.mock.calls.filter(([name]) => {
+    return name === 'mv'
+  })
+  expect(moves).toHaveLength(2)
+  expect(moves[0]?.[1]?.[0]).toBe(skillDirectory)
+  expect(moves[1]?.[1]).toEqual([moves[0]?.[1]?.[1], skillDirectory])
+})
+
+test('preserves capture and browser skill cleanup errors', async () => {
+  const fixture = await createLifecycleFixture()
+  const command = fixture.runCommand.getMockImplementation()!
+  const captureError = new Error('capture setup failed')
+  const cleanupError = new Error('skill cleanup failed')
+  fixture.runCommand.mockImplementation(async (...args) => {
+    if (args[0] === 'cp') {
+      throw captureError
+    }
+    if (args[0] === 'rm') {
+      throw cleanupError
+    }
+    return await command(...args)
+  })
+  await using sandbox = fixture.sandbox
+
+  await expect(runTrial({...fixture, sandbox})).rejects.toMatchObject({
+    message: 'Failed to capture the walkthrough and clean up its skill',
+    errors: [captureError, cleanupError],
+    cause: cleanupError,
+  })
 })
 
 test('runTrial admits task commands through the shared concurrency limit', async () => {
@@ -313,11 +437,6 @@ test.each(['copilot-cli', 'copilot-sdk'] as const)(
 
     expect(taskCalls).toBe(1)
     expect(result.agent.sessions[0].outputTokens).toBe(runner === 'copilot-cli' ? 42 : 0)
-    expect(sandbox.runCommand).toHaveBeenCalledWith(
-      'npm',
-      ['install', '-g', '--prefix', '/home/node/.npm-global', '--allow-scripts=agent-browser', 'agent-browser'],
-      {user: '1000:1000'},
-    )
     expect(checkRun).toHaveBeenCalledOnce()
     expect(result.checks[0]?.result).toEqual({
       type: 'outcomes',

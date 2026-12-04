@@ -12,7 +12,7 @@ COPY --from=tools /opt/agent-eval /opt/agent-eval
 USER root
 
 RUN apt-get update \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates chromium curl git \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates chromium curl ffmpeg git \
     && rm -rf /var/lib/apt/lists/*
 
 RUN curl -fsSL https://mise.run -o /tmp/install-mise.sh \

@@ -1,11 +1,10 @@
+import fs from 'node:fs/promises'
 import {Readable} from 'node:stream'
 import tarStream from 'tar-stream'
 import {buildImage, getImageReference, type ImageBuild} from '../../docker'
 import {DEFAULT_DOCKER_IMAGE} from '../constants'
-import {getCopilotSdkRunnerScript} from '../../copilot-sdk'
 
-const COPILOT_CLI_VERSION = '1.0.115'
-const COPILOT_SDK_VERSION = '1.0.34'
+const COPILOT_CLI_VERSION = '1.0.117'
 
 const DOCKERFILE = `ARG BASE_IMAGE
 
@@ -28,8 +27,6 @@ RUN curl -fsSL https://gh.io/copilot-install -o /tmp/install-copilot.sh \
     && rm /tmp/install-copilot.sh
 
 # Copilot SDK setup
-COPY package.json /opt/agent-eval/sdk-runner/
-RUN npm i --prefix /opt/agent-eval/sdk-runner
 COPY sdk-runner.cjs /opt/agent-eval/sdk-runner/run.cjs
 `
 
@@ -37,39 +34,38 @@ const buildargs = {
   BASE_IMAGE: DEFAULT_DOCKER_IMAGE,
   COPILOT_CLI_VERSION,
 }
-const files = {
-  'package.json': JSON.stringify({
-    dependencies: {
-      '@github/copilot-sdk': COPILOT_SDK_VERSION,
-    },
-  }),
-  'sdk-runner.cjs': getCopilotSdkRunnerScript(),
-}
 
-const reference = getImageReference({
-  name: 'agent-eval/tools',
-  dockerfile: DOCKERFILE,
-  buildargs,
-  files,
-})
 let image: ImageBuild | null = null
+
+async function buildToolsImage(): Promise<ImageBuild> {
+  const files = {
+    'sdk-runner.cjs': await fs.readFile(new URL('../../../dist/sandbox/copilot-sdk-runner.cjs', import.meta.url)),
+  }
+  const reference = getImageReference({
+    name: 'agent-eval/tools',
+    dockerfile: DOCKERFILE,
+    buildargs,
+    files,
+  })
+  const context = tarStream.pack()
+  context.entry({name: 'Dockerfile'}, DOCKERFILE)
+
+  for (const [path, content] of Object.entries(files)) {
+    context.entry({name: path}, content)
+  }
+
+  context.finalize()
+
+  return await buildImage(Readable.from(context, {objectMode: false}), {
+    buildargs,
+    dockerfile: 'Dockerfile',
+    t: reference,
+  })
+}
 
 async function getToolsImageBuild(): Promise<ImageBuild> {
   if (image === null) {
-    const context = tarStream.pack()
-    context.entry({name: 'Dockerfile'}, DOCKERFILE)
-
-    for (const [path, content] of Object.entries(files)) {
-      context.entry({name: path}, content)
-    }
-
-    context.finalize()
-
-    image = await buildImage(Readable.from(context, {objectMode: false}), {
-      buildargs,
-      dockerfile: 'Dockerfile',
-      t: reference,
-    })
+    image = await buildToolsImage()
   }
 
   return image

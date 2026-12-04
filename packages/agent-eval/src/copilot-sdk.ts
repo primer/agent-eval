@@ -66,91 +66,6 @@ function normalizeCopilotMessage(message: Record<string, unknown>): Record<strin
   return {...normalized, data: {...defaults, ...data}}
 }
 
-function getCopilotSdkRunnerScript(): string {
-  return `
-const fs = require('node:fs/promises')
-const {CopilotClient, approveAll} = require('@github/copilot-sdk')
-
-function emit(event) {
-  console.log(JSON.stringify({...event, parentId: event.parentId ?? ''}))
-}
-
-async function main() {
-  const config = JSON.parse(await fs.readFile(process.argv[2], 'utf8'))
-  const startedAt = Date.now()
-  let sessionId = ''
-  let totalApiDurationMs = 0
-  let codeChanges = {linesAdded: 0, linesRemoved: 0, filesModified: []}
-
-  const client = new CopilotClient({
-    workingDirectory: process.cwd(),
-    baseDirectory: config.copilotHome,
-    gitHubToken: process.env.COPILOT_GITHUB_TOKEN,
-    useLoggedInUser: false,
-    logLevel: 'none',
-  })
-
-  await client.start()
-  try {
-    const sessionConfig = {
-      model: config.model,
-      onPermissionRequest: approveAll,
-    }
-    if (config.reasoningEffort) {
-      sessionConfig.reasoningEffort = config.reasoningEffort
-    }
-    if (config.fusionTier) {
-      sessionConfig.capi = {fusionTier: config.fusionTier}
-    }
-
-    const session = await client.createSession(sessionConfig)
-    sessionId = session.sessionId
-    session.on(event => {
-      if (event.type === 'assistant.usage') {
-        totalApiDurationMs += event.data.duration ?? 0
-      }
-      if (event.type === 'session.shutdown') {
-        totalApiDurationMs = event.data.totalApiDurationMs ?? totalApiDurationMs
-        codeChanges = event.data.codeChanges ?? codeChanges
-      }
-      emit(event)
-    })
-
-    await session.sendAndWait({
-      prompt: config.prompt,
-      agentMode: 'autopilot',
-    }, config.timeoutMs)
-    await session.disconnect()
-  } finally {
-    const errors = await client.stop()
-    if (errors.length > 0) {
-      throw new Error(errors.map(error => {
-        return error.message
-      }).join('\\n'))
-    }
-  }
-
-  emit({
-    type: 'result',
-    timestamp: new Date().toISOString(),
-    sessionId,
-    exitCode: 0,
-    usage: {
-      premiumRequests: 0,
-      totalApiDurationMs,
-      sessionDurationMs: Date.now() - startedAt,
-      codeChanges,
-    },
-  })
-}
-
-main().catch(error => {
-  console.error(error?.stack ?? String(error))
-  process.exit(1)
-})
-`
-}
-
 async function runCopilotSdk({
   sandbox,
   prompt,
@@ -193,4 +108,4 @@ async function runCopilotSdk({
   })
 }
 
-export {getCopilotSdkRunnerScript, normalizeCopilotMessage, runCopilotSdk}
+export {normalizeCopilotMessage, runCopilotSdk}

@@ -8,6 +8,9 @@ updates:
       default-days: 7
     labels:
       - 'dependencies'
+    ignore:
+      # Updated with its paired Copilot CLI by .github/workflows/update-sandbox-tools.md
+      - dependency-name: '@microsoft/copilot-sdk'
     groups:
       babel:
         patterns:

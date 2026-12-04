@@ -1,5 +1,6 @@
 allowBuilds:
   cpu-features: true
+  koffi: false
   protobufjs: true
   sharp: true
   ssh2: true

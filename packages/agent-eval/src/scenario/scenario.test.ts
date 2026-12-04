@@ -82,9 +82,18 @@ test('defaultScenarioSetup uses npm when no package manager is configured', asyn
   ])
 })
 
-test.each(['pnpm@10.1.0', 'yarn@4.6.0'])(
-  'default scenario setup uses Corepack for the configured %s package manager',
-  async packageManager => {
+test.each([
+  {packageManager: 'npm@10.8.2', name: 'npm'},
+  {packageManager: 'pnpm@10.1.0', name: 'pnpm'},
+  {packageManager: 'yarn@4.6.0', name: 'yarn'},
+  {
+    packageManager:
+      'yarn@4.6.0+sha512.5383cc12567a95f1d668fbe762dfe0075c595b4bfff433be478dbbe24e05251a8e8c3eb992a986667c1d53b6c3a9c85b8398c35a960587fbd9fa3a0915406728',
+    name: 'yarn',
+  },
+])(
+  'default scenario setup uses mise for the configured $packageManager package manager',
+  async ({packageManager, name}) => {
     const {sandbox, commands} = createRecordingSandbox(
       JSON.stringify({
         packageManager,
@@ -96,14 +105,12 @@ test.each(['pnpm@10.1.0', 'yarn@4.6.0'])(
 
     expect(commands.slice(-2)).toEqual([
       expect.objectContaining({
-        command: 'corepack',
-        args: [packageManager, 'install'],
-        options: expect.objectContaining({env: {COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'}}),
+        command: 'mise',
+        args: ['exec', '--', name, 'install'],
       }),
       expect.objectContaining({
-        command: 'corepack',
-        args: [packageManager, 'run', 'build'],
-        options: expect.objectContaining({env: {COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'}}),
+        command: 'mise',
+        args: ['exec', '--', name, 'run', 'build'],
       }),
     ])
   },

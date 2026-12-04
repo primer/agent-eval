@@ -1,8 +1,6 @@
 import {getImageReference, buildImageFromDockerfile, type ImageBuild} from '../../docker'
 import {getToolsImageBuild} from './tools'
 
-const COREPACK_VERSION = '0.36.0'
-
 const DOCKERFILE = `ARG BASE_IMAGE
 ARG TOOLS_IMAGE
 
@@ -14,10 +12,15 @@ COPY --from=tools /opt/agent-eval /opt/agent-eval
 USER root
 
 RUN apt-get update \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates chromium git \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates chromium curl git \
     && rm -rf /var/lib/apt/lists/*
 
-RUN npm install --global corepack@${COREPACK_VERSION}
+RUN curl -fsSL https://mise.run -o /tmp/install-mise.sh \
+    && MISE_VERSION=v2026.12.3 MISE_INSTALL_PATH=/usr/local/bin/mise sh /tmp/install-mise.sh \
+    && rm /tmp/install-mise.sh
+
+RUN mkdir -p /etc/mise \
+    && printf '%s\\n' '[settings]' 'idiomatic_version_file_enable_tools = ["npm", "pnpm", "yarn"]' > /etc/mise/config.toml
 
 RUN mkdir -p \\
     /home/sandbox/workspace \\
@@ -36,6 +39,8 @@ RUN mkdir -p /home/node/.npm-global \
 RUN printf '%s\\n' '{"mcpServers":{}}' > /home/node/.copilot/mcp-config.json
 
 ENV PATH="/home/node/.npm-global/bin:\${PATH}"
+ENV MISE_BACKENDS_PNPM="aqua:pnpm/pnpm"
+ENV MISE_SYSTEM_CONFIG_FILE="/etc/mise/config.toml"
 
 FROM base AS sandbox
 

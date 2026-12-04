@@ -47,8 +47,8 @@ test('loadScenario defers package manager selection to default setup', async () 
 
   expect(scenario).not.toHaveProperty('packageManager')
   expect(commands.slice(-2)).toEqual([
-    {command: 'corepack', args: ['yarn@4.6.0', 'install']},
-    {command: 'corepack', args: ['yarn@4.6.0', 'run', 'build']},
+    {command: 'mise', args: ['exec', '--', 'yarn', 'install']},
+    {command: 'mise', args: ['exec', '--', 'yarn', 'run', 'build']},
   ])
 })
 

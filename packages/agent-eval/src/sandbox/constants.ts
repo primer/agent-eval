@@ -1,6 +1,11 @@
 import path from 'node:path'
 
 /**
+ * Directory for the bundled browser CLI and its inactive skills.
+ */
+const AGENT_BROWSER_DIR = '/opt/agent-eval/agent-browser'
+
+/**
  * Working directory inside the sandbox.
  */
 const CONTAINER_WORKDIR = '/home/sandbox/workspace'
@@ -63,6 +68,7 @@ const DEFAULT_NODE_VERSION = '26.10.0'
 const DEFAULT_DOCKER_IMAGE = `node:${DEFAULT_NODE_VERSION}-slim`
 
 export {
+  AGENT_BROWSER_DIR,
   AGENT_INSTRUCTIONS_PATH,
   AGENTS_DIR,
   CONTAINER_WORKDIR,

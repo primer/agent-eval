@@ -1,9 +1,18 @@
+import {randomUUID} from 'node:crypto'
 import path from 'node:path'
 import type Queue from 'p-queue'
 import * as z from 'zod/mini'
 import {DefaultHost, type Host} from '../host'
 import {logger, debug, info, warn} from '../logger'
-import {AGENTS_DIR, CONTAINER_WORKDIR, COPILOT_DIR, NODE_USER, SKILLS_DIR, type Sandbox} from '../sandbox'
+import {
+  AGENT_BROWSER_DIR,
+  AGENTS_DIR,
+  CONTAINER_WORKDIR,
+  COPILOT_DIR,
+  NODE_USER,
+  SKILLS_DIR,
+  type Sandbox,
+} from '../sandbox'
 import {TrialSchema, type Trial} from './trial'
 import {runCopilotCli} from '../copilot-cli'
 import {runCopilotSdk} from '../copilot-sdk'
@@ -356,7 +365,8 @@ const WALKTHROUGH_DIR = 'walkthrough'
 const WALKTHROUGH_VIEWPORT_WIDTH = 1440
 const WALKTHROUGH_VIEWPORT_HEIGHT = 900
 const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg'])
-const AGENT_BROWSER_SKILL_DIRECTORY = path.posix.join(SKILLS_DIR, 'agent-browser')
+const AGENT_BROWSER_SKILL_NAME = 'agent-browser'
+const AGENT_BROWSER_SKILL_DIRECTORY = path.posix.join(SKILLS_DIR, AGENT_BROWSER_SKILL_NAME)
 
 type CaptureStageOptions = {
   copilotQueue: Queue
@@ -370,29 +380,40 @@ const captureStage = {
   async run({copilotQueue, copilotToken, sandbox, trial}: CaptureStageOptions) {
     info('[%s] Capturing walkthrough', trial.id)
 
-    await sandbox.runCommand(
-      'npm',
-      ['install', '-g', '--prefix', '/home/node/.npm-global', '--allow-scripts=agent-browser', 'agent-browser'],
-      {
+    const hasExistingSkill =
+      (await sandbox.exists(SKILLS_DIR)) && (await sandbox.readdir(SKILLS_DIR)).includes(AGENT_BROWSER_SKILL_NAME)
+    const backupDirectory = hasExistingSkill
+      ? path.posix.join('/tmp', `agent-eval-browser-skill-${randomUUID()}`)
+      : undefined
+    if (backupDirectory) {
+      await sandbox.runCommand('mv', [AGENT_BROWSER_SKILL_DIRECTORY, backupDirectory], {
         user: NODE_USER,
-      },
-    )
-    await sandbox.runCommand(
-      'npx',
-      ['skills', 'add', 'vercel-labs/agent-browser', '--yes', '--skill', '*', '--global', '--agent', 'github-copilot'],
-      {
+      })
+    }
+
+    let captureFailure: {error: unknown} | undefined
+    try {
+      await sandbox.runCommand(
+        'cp',
+        ['-R', path.posix.join(AGENT_BROWSER_DIR, 'skills/agent-browser'), AGENT_BROWSER_SKILL_DIRECTORY],
+        {
+          user: NODE_USER,
+        },
+      )
+      const currentPath = await sandbox.runCommand('printenv', ['PATH'], {
         user: NODE_USER,
-      },
-    )
-    await sandbox.writeFile(
-      'agent-browser.json',
-      JSON.stringify({
-        executablePath: '/usr/bin/chromium',
-      }),
-    )
-    const walkthroughPrompt = `Record a visual walkthrough of what you implemented so a reviewer can see it without running the code themselves.
+      })
+      const capturePath = [path.posix.join(AGENT_BROWSER_DIR, 'bin'), currentPath.stdout.trimEnd()]
+        .filter(value => {
+          return value.length > 0
+        })
+        .join(':')
+
+      const walkthroughPrompt = `Record a visual walkthrough of what you implemented so a reviewer can see it without running the code themselves.
 
 Figure out how to start this project's server (for example by checking package.json scripts or the README) and run it in the background. Use the agent-browser CLI (already installed) to open the running app and set the browser viewport to ${WALKTHROUGH_VIEWPORT_WIDTH}x${WALKTHROUGH_VIEWPORT_HEIGHT} before capturing anything.
+
+Before using agent-browser, run \`agent-browser skills get core\` to load its usage instructions.
 
 Save the result inside a "${WALKTHROUGH_DIR}" directory (create it if it doesn't exist) at the root of the project:
 
@@ -403,42 +424,72 @@ Save the result inside a "${WALKTHROUGH_DIR}" directory (create it if it doesn't
 After saving and verifying the walkthrough artifacts, close the agent-browser session you opened and stop the development server and any other background processes you started. Use stop_bash with the shellId returned when starting an async Bash command, and verify that it has stopped. Only clean up processes and browser sessions you started; leave unrelated processes and the saved artifacts intact. Complete this cleanup before calling task_complete so background processes do not keep the Copilot CLI running. If cleanup fails, report the failure instead of claiming completion.
 
 Only capture the walkthrough, do not make any further code changes.`
-    const walkthroughResult = await copilotQueue.add(async () => {
-      return await sandbox.runCommand(
-        // 'copilot',
-        '/opt/agent-eval/copilot/bin/copilot',
-        [
-          '--prompt',
-          walkthroughPrompt,
-          '--model',
-          'gpt-5.6-terra',
-          '--reasoning-effort',
-          'medium',
-          '--mode',
-          'autopilot',
-          '--allow-all',
-          '--output-format',
-          'json',
-        ],
-        {
-          user: NODE_USER,
-          env: {
-            COPILOT_GITHUB_TOKEN: copilotToken,
-            ...getCopilotTelemetryEnv(),
+      const walkthroughResult = await copilotQueue.add(async () => {
+        return await sandbox.runCommand(
+          // 'copilot',
+          '/opt/agent-eval/copilot/bin/copilot',
+          [
+            '--prompt',
+            walkthroughPrompt,
+            '--model',
+            'gpt-5.6-terra',
+            '--reasoning-effort',
+            'medium',
+            '--mode',
+            'autopilot',
+            '--allow-all',
+            '--output-format',
+            'json',
+          ],
+          {
+            user: NODE_USER,
+            env: {
+              AGENT_BROWSER_EXECUTABLE_PATH: '/usr/bin/chromium',
+              COPILOT_GITHUB_TOKEN: copilotToken,
+              PATH: capturePath,
+              ...getCopilotTelemetryEnv(),
+            },
+            allowNonZeroExitCode: true,
           },
-          allowNonZeroExitCode: true,
-        },
-      )
-    })
+        )
+      })
 
-    if (walkthroughResult.exitCode !== 0) {
-      warn('[%s] Unable to capture walkthrough: %s', trial.id, walkthroughResult.stderr)
+      if (walkthroughResult.exitCode !== 0) {
+        warn('[%s] Unable to capture walkthrough: %s', trial.id, walkthroughResult.stderr)
+      }
+    } catch (error) {
+      captureFailure = {error}
     }
 
-    debug('[%s] Removing walkthrough skill...', trial.id)
-    await sandbox.runCommand('rm', ['-rf', AGENT_BROWSER_SKILL_DIRECTORY], {
-      user: NODE_USER,
-    })
+    let cleanupFailure: {error: unknown} | undefined
+    try {
+      debug('[%s] Removing walkthrough skill...', trial.id)
+      await sandbox.runCommand('rm', ['-rf', AGENT_BROWSER_SKILL_DIRECTORY], {
+        user: NODE_USER,
+      })
+
+      if (backupDirectory) {
+        await sandbox.runCommand('mv', [backupDirectory, AGENT_BROWSER_SKILL_DIRECTORY], {
+          user: NODE_USER,
+        })
+      }
+    } catch (error) {
+      cleanupFailure = {error}
+    }
+
+    if (captureFailure && cleanupFailure) {
+      throw new AggregateError(
+        [captureFailure.error, cleanupFailure.error],
+        'Failed to capture the walkthrough and clean up its skill',
+        {cause: cleanupFailure.error},
+      )
+    }
+    if (captureFailure) {
+      throw captureFailure.error
+    }
+    if (cleanupFailure) {
+      throw cleanupFailure.error
+    }
 
     let walkthrough: TrialWalkthrough = {
       type: 'Unavailable',

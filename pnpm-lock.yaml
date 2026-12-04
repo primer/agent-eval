@@ -251,8 +251,8 @@ importers:
         specifier: ^11.10.0
         version: 11.10.0
       '@primer/react':
-        specifier: ^38.46.0
-        version: 38.46.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-is@19.3.1)(react@19.3.1)
+        specifier: ^38.47.0
+        version: 38.47.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-is@19.3.1)(react@19.3.1)
       '@primer/tailwind-config':
         specifier: ^1.0.0
         version: 1.0.0(tailwindcss@4.3.3)
@@ -524,8 +524,8 @@ importers:
   scenarios/002-agent-uses-octicon-from-primer:
     dependencies:
       '@primer/octicons-react':
-        specifier: ^19.42.0
-        version: 19.42.0(react@19.3.1)
+        specifier: ^19.43.0
+        version: 19.43.0(react@19.3.1)
       next:
         specifier: ^16
         version: 16.4.5(@playwright/test@1.64.0)(@types/node@26.6.4)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -561,8 +561,8 @@ importers:
   scenarios/003-agent-uses-form-from-primer:
     dependencies:
       '@primer/react':
-        specifier: ^38.46.0
-        version: 38.46.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-is@19.3.1)(react@19.3.1)
+        specifier: ^38.47.0
+        version: 38.47.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-is@19.3.1)(react@19.3.1)
       next:
         specifier: ^16
         version: 16.4.5(@playwright/test@1.64.0)(@types/node@26.6.4)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -672,14 +672,14 @@ importers:
         specifier: workspace:*
         version: link:../packages/agent-eval
       '@primer/octicons-react':
-        specifier: ^19.42.0
-        version: 19.42.0(react@19.3.1)
+        specifier: ^19.43.0
+        version: 19.43.0(react@19.3.1)
       '@primer/primitives':
         specifier: ^11.10.0
         version: 11.10.0
       '@primer/react':
-        specifier: ^38.46.0
-        version: 38.46.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-is@19.3.1)(react@19.3.1)
+        specifier: ^38.47.0
+        version: 38.47.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-is@19.3.1)(react@19.3.1)
       '@primer/tailwind-config':
         specifier: ^1.0.0
         version: 1.0.0(tailwindcss@4.3.3)
@@ -1381,16 +1381,16 @@ packages:
   '@primer/live-region-element@0.8.1':
     resolution: {integrity: sha512-g7bNs9R2A2LfETMOWYsvtT0b5Q/QLM1Fz1vrTcWa5r2LbEhrPm7cZV5pEOleFKiGybrYWmdXteV2sBAQLXuxvg==}
 
-  '@primer/octicons-react@19.42.0':
-    resolution: {integrity: sha512-KLGHFBK28ubfEhRf1+B4OzfLDO3ItXwqYsPAdrfOPPzN3uD2Jp7rYdE5rLkdCHCzkyjh14eH5vL0pHq8dyJmsA==}
+  '@primer/octicons-react@19.43.0':
+    resolution: {integrity: sha512-mzT4wWv69iNIyQ7ldoZlVW0SW8HwjsmghZQIhYR9Wt8u5R+35/f+Z276h8yfSL4AmWca6/zuzM+1wrcTEtW7OQ==}
     peerDependencies:
       react: '>=16.3'
 
   '@primer/primitives@11.10.0':
     resolution: {integrity: sha512-ihZxIst4Izry284StKFjpbYvX6R/IBFTLu+qiuAmR93PsKF2hdjoabhSYwKI8iCxOUx94jVP55bI3NoY7STjYQ==}
 
-  '@primer/react@38.46.0':
-    resolution: {integrity: sha512-cHkBli/WDDM4SCHLtaBjVo2yVHRMGmFy7//SJrGr/4Hm+MZLSD4BDfBdqIhoX7wOKtbKMpQQP0qhUkNiM+YZkg==}
+  '@primer/react@38.47.0':
+    resolution: {integrity: sha512-UsEjfKaCReJOUgXiR3Wq+hlqSXP8CQR2q0Hp0TP3Inw9hK9HOucnwx9s57XCteFemFY53MHb8GgC7KCK+j++6A==}
     engines: {node: '>=12', npm: '>=7'}
     peerDependencies:
       '@types/react': 18.x || 19.x
@@ -2913,9 +2913,6 @@ packages:
   hookified@2.2.0:
     resolution: {integrity: sha512-p/LgFzRN5FeoD3DLS6bkUapeye6E4SI6yJs6KetENd18S+FBthqYq2amJUWpt5z0EQwwHemidjY5OqJGEKm5uA==}
 
-  hsluv@1.0.1:
-    resolution: {integrity: sha512-zCaFTiDqBLQjCCFBu0qg7z9ASYPd+Bxx2GDCVZJsnehjK80S+jByqhuFz0pCd2Aw3FSKr18AWbRlwnKR0YdizQ==}
-
   html-url-attributes@3.0.1:
     resolution: {integrity: sha512-ol6UPyBWqsrO6EJySPz2O7ZSr856WDrEzM5zMqp+FJJLGMW35cLYmmZnl0vztAZxRUoNZJFTCohfjuIJ8I4QBQ==}
 
@@ -3752,15 +3749,6 @@ packages:
     resolution: {integrity: sha512-Y0bARz53lhEC1NMCASs0/j+faB/zqt3R8hpvg1e8+61ZVJ4UL0UdC4cBbXfZMcIuhrfgeILTLe+ZeBCavQPtKQ==}
     peerDependencies:
       react: ^19.3.1
-
-  react-intersection-observer@10.1.0:
-    resolution: {integrity: sha512-V8HDu3+Llg6OEhOxx8LnUSS0t4VS+1Xk9ZatkI8Jct/H0CwKnqFTCu8NT3q7ghJTghTdIrEMPSWr2dkKPG+gdQ==}
-    peerDependencies:
-      react: ^17.0.0 || ^18.0.0 || ^19.0.0
-      react-dom: ^17.0.0 || ^18.0.0 || ^19.0.0
-    peerDependenciesMeta:
-      react-dom:
-        optional: true
 
   react-is@17.0.2:
     resolution: {integrity: sha512-w2GsyukL62IJnlaff/nRegPQR94C/XXamvMWmSHRJ4y7Ts/4ocGRmTHvOs8PSE6pB3dWOrD/nueuU5sduBsQ4w==}
@@ -5027,13 +5015,13 @@ snapshots:
     dependencies:
       '@lit-labs/ssr-dom-shim': 1.6.0
 
-  '@primer/octicons-react@19.42.0(react@19.3.1)':
+  '@primer/octicons-react@19.43.0(react@19.3.1)':
     dependencies:
       react: 19.3.1
 
   '@primer/primitives@11.10.0': {}
 
-  '@primer/react@38.46.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-is@19.3.1)(react@19.3.1)':
+  '@primer/react@38.47.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-is@19.3.1)(react@19.3.1)':
     dependencies:
       '@github/mini-throttle': 2.1.1
       '@github/relative-time-element': 5.3.0
@@ -5041,7 +5029,7 @@ snapshots:
       '@oddbird/popover-polyfill': 0.7.3
       '@primer/behaviors': 1.10.3
       '@primer/live-region-element': 0.8.1
-      '@primer/octicons-react': 19.42.0(react@19.3.1)
+      '@primer/octicons-react': 19.43.0(react@19.3.1)
       '@primer/primitives': 11.10.0
       '@tanstack/react-virtual': 3.14.6(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       clsx: 2.1.1
@@ -5049,12 +5037,10 @@ snapshots:
       deepmerge: 4.3.1
       focus-visible: 5.2.1
       history: 5.3.0
-      hsluv: 1.0.1
       lodash.isempty: 4.4.0
       lodash.isobject: 3.0.2
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
-      react-intersection-observer: 10.1.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react-is: 19.3.1
     optionalDependencies:
       '@types/react': 19.3.3
@@ -6631,8 +6617,6 @@ snapshots:
 
   hookified@2.2.0: {}
 
-  hsluv@1.0.1: {}
-
   html-url-attributes@3.0.1: {}
 
   html-void-elements@3.0.0: {}
@@ -7651,12 +7635,6 @@ snapshots:
     dependencies:
       react: 19.3.1
       scheduler: 0.28.0
-
-  react-intersection-observer@10.1.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
-    dependencies:
-      react: 19.3.1
-    optionalDependencies:
-      react-dom: 19.3.1(react@19.3.1)
 
   react-is@17.0.2: {}
 

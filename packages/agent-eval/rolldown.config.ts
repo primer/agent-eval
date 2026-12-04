@@ -112,6 +112,34 @@ const config = defineConfig([
       format: 'esm',
     },
   },
+  {
+    input: 'src/sandbox/copilot-sdk-runner-script.ts',
+    platform: 'node',
+    plugins: [
+      {
+        // koffi ships native prebuilds and is only loaded for the SDK's
+        // in-process connection, which the runner does not use.
+        name: 'omit-koffi',
+        resolveId(id) {
+          if (id === 'koffi') {
+            return '\0koffi'
+          }
+          return null
+        },
+        load(id) {
+          if (id === '\0koffi') {
+            return `throw new Error('koffi is not bundled with the agent-eval Copilot SDK runner')\nexport default undefined`
+          }
+          return null
+        },
+      },
+    ],
+    output: {
+      file: 'dist/sandbox/copilot-sdk-runner.cjs',
+      format: 'cjs',
+      codeSplitting: false,
+    },
+  },
 ])
 
 export default config

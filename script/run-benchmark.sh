@@ -33,6 +33,7 @@ fi
 
 case "$mode" in
   run)
+    node "$repository_root/script/build-scenario-images.ts"
     node "$repository_root/packages/agent-eval/bin/agent-eval" \
       benchmark run "$benchmark_name" \
       --benchmarks "$repository_root/benchmarks" \
@@ -57,6 +58,7 @@ case "$mode" in
       exit 1
     fi
 
+    node "$repository_root/script/build-scenario-images.ts"
     node "$repository_root/packages/agent-eval/bin/agent-eval" \
       benchmark plan run \
       --benchmarks "$repository_root/benchmarks" \

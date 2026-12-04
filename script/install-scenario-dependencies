@@ -1,0 +1,54 @@
+#!/bin/sh
+
+# Installs a scenario's npm dependencies inside its Dockerfile install stage.
+# PACKAGE_SOURCE=public installs from the public registry. PACKAGE_SOURCE=cfs
+# installs from CFS; the token and npm configuration only exist on the secret
+# and tmpfs mounts.
+
+set +x
+set -eu
+
+if node -e 'process.exit(require("./package.json").packageManager ? 0 : 1)'; then
+  echo 'Scenario dependency images only support npm scenarios' >&2
+  exit 1
+fi
+
+case "${PACKAGE_SOURCE:-public}" in
+  public)
+    ;;
+  cfs)
+    if [ ! -s /run/secrets/cfs_feed_token ]; then
+      echo 'PACKAGE_SOURCE=cfs requires the cfs_feed_token build secret' >&2
+      exit 1
+    fi
+
+    umask 077
+    token="$(cat /run/secrets/cfs_feed_token)"
+    registry=https://pkgs.dev.azure.com/github-cfs/GitHubCFS/_packaging/github-cfs-oss/npm/registry/
+    auth_path=//pkgs.dev.azure.com/github-cfs/GitHubCFS/_packaging/github-cfs-oss/npm
+
+    printf 'registry=%s\nreplace-registry-host=npmjs\n%s/registry/:_authToken=%s\n%s/:_authToken=%s\n' \
+      "$registry" "$auth_path" "$token" "$auth_path" "$token" > /run/cfs-auth/npmrc
+    unset token
+    : > /run/cfs-auth/global-npmrc
+    umask 022
+
+    export NPM_CONFIG_USERCONFIG=/run/cfs-auth/npmrc \
+      NPM_CONFIG_GLOBALCONFIG=/run/cfs-auth/global-npmrc \
+      NPM_CONFIG_CACHE=/run/cfs-auth/npm-cache \
+      NPM_CONFIG_REGISTRY="$registry" \
+      NPM_CONFIG_REPLACE_REGISTRY_HOST=npmjs \
+      NPM_CONFIG_UPDATE_NOTIFIER=false \
+      NPM_CONFIG_OMIT_LOCKFILE_REGISTRY_RESOLVED=true
+    ;;
+  *)
+    echo "Expected PACKAGE_SOURCE to be public or cfs, received ${PACKAGE_SOURCE}" >&2
+    exit 1
+    ;;
+esac
+
+# Rename before installing so node_modules/.package-lock.json does not keep the
+# scenario name.
+npm pkg set name=example
+npm pkg delete devDependencies.@primer/agent-eval
+npm install --no-audit --no-fund

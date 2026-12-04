@@ -1,0 +1,30 @@
+# Scenario images build from the repository root; only send what they copy
+*
+!script/install-scenario-dependencies
+!scenarios/
+# Harness files that agent-eval keeps out of the sandbox
+scenarios/*/Dockerfile
+scenarios/*/scenario.config.ts
+scenarios/*/scenario*.test.ts
+scenarios/*/vitest.config*.scenario.ts
+**/node_modules
+**/.next
+**/dist
+**/.turbo
+**/.cache
+**/.git
+**/.env
+**/.env.*
+**/.npmrc
+**/.netrc
+**/_netrc
+**/.aws
+**/.azure
+**/.ssh
+**/*.key
+**/*.p12
+**/*.pfx
+**/.npm
+**/.pnpm-store
+**/cfs-feed-token-*
+**/cfs-token*

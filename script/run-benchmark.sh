@@ -31,9 +31,12 @@ if [[ ! "$run_date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
   exit 1
 fi
 
+source "$repository_root/script/package-source.sh"
+
 case "$mode" in
   run)
-    node "$repository_root/packages/agent-eval/bin/agent-eval" \
+    configure_package_source
+    run_package_command node "$repository_root/packages/agent-eval/bin/agent-eval" \
       benchmark run "$benchmark_name" \
       --benchmarks "$repository_root/benchmarks" \
       --copilot-concurrency "${COPILOT_CONCURRENCY:-2}" \
@@ -57,7 +60,8 @@ case "$mode" in
       exit 1
     fi
 
-    node "$repository_root/packages/agent-eval/bin/agent-eval" \
+    configure_package_source
+    run_package_command node "$repository_root/packages/agent-eval/bin/agent-eval" \
       benchmark plan run \
       --benchmarks "$repository_root/benchmarks" \
       --copilot-concurrency "${COPILOT_CONCURRENCY:-2}" \

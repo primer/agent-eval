@@ -5,6 +5,12 @@ export default defineConfig({
   description: 'Evaluate whether the agent enables every available Primer color scheme.',
   prompt: `Enable support for switching between all available color schemes.`,
   tags: ['accessibility', 'baseline', 'nextjs', 'primer', 'theming'],
+  image: {
+    dockerfile: 'Dockerfile',
+    args: {
+      NPM_REGISTRY: process.env.AGENT_EVAL_NPM_REGISTRY,
+    },
+  },
   checks: [
     {
       name: 'node-tests',

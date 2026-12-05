@@ -4,6 +4,12 @@ import type {JsonTestResults} from 'vitest/node'
 export default defineConfig({
   description: 'A lightweight end-to-end smoke test for judge scoring, rationale, and file-backed findings.',
   prompt: `Replace the Hello world content in src/App.tsx with a friendly empty state for a new project list. Include a heading and one short sentence encouraging the user to create their first project. Keep the existing App export and do not add dependencies.`,
+  image: {
+    dockerfile: 'Dockerfile',
+    args: {
+      NPM_REGISTRY: process.env.AGENT_EVAL_NPM_REGISTRY,
+    },
+  },
   checks: [
     {
       name: 'node-tests',

@@ -4,6 +4,12 @@ import type {JsonTestResults} from 'vitest/node'
 export default defineConfig({
   prompt: `Example prompt`,
   tags: [],
+  image: {
+    dockerfile: 'Dockerfile',
+    args: {
+      NPM_REGISTRY: process.env.AGENT_EVAL_NPM_REGISTRY,
+    },
+  },
   checks: [
     {
       name: 'node-tests',

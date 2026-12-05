@@ -32,3 +32,6 @@ out
 artifacts/
 results/
 output.json
+
+# Registry proxy config, cache, and logs
+.registry-proxy/

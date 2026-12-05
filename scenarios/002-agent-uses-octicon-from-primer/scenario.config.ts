@@ -5,6 +5,12 @@ export default defineConfig({
   description: 'Evaluate whether the agent uses the requested icon from Primer Octicons.',
   prompt: `Update the index page to use a Search icon`,
   tags: ['baseline', 'icon', 'nextjs', 'primer'],
+  image: {
+    dockerfile: 'Dockerfile',
+    args: {
+      NPM_REGISTRY: process.env.AGENT_EVAL_NPM_REGISTRY,
+    },
+  },
   checks: [
     {
       name: 'node-tests',

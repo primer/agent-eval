@@ -5,6 +5,12 @@ export default defineConfig({
   description: 'Evaluate whether the agent uses a primary Primer button with the requested label.',
   prompt: `Update the index page to use a primary button with the text 'Submit'`,
   tags: ['baseline', 'button', 'component', 'nextjs', 'primer'],
+  image: {
+    dockerfile: 'Dockerfile',
+    args: {
+      NPM_REGISTRY: process.env.AGENT_EVAL_NPM_REGISTRY,
+    },
+  },
   checks: [
     {
       name: 'node-tests',

@@ -28,7 +28,9 @@ type Scenario = {
 }
 
 type DockerImage =
-  {type: 'Reference'; name: string} | {type: 'Build'; dockerfile: string; context: string} | {type: 'Default'}
+  | {type: 'Reference'; name: string}
+  | {type: 'Build'; dockerfile: string; context: string; args: Readonly<Record<string, string>>}
+  | {type: 'Default'}
 
 const DockerImageSchema = z.discriminatedUnion('type', [
   z.object({
@@ -39,6 +41,7 @@ const DockerImageSchema = z.discriminatedUnion('type', [
     type: z.literal('Build'),
     dockerfile: z.string(),
     context: z._default(z.string(), '.'),
+    args: z._default(z.readonly(z.record(z.string(), z.string())), {}),
   }),
   z.object({
     type: z.literal('Default'),
@@ -139,10 +142,13 @@ async function buildScenarioImage({host = DefaultHost, scenario}: BuildScenarioI
   const build = async () => {
     const dockerfileContents = await getDockerfileContents(host, scenario)
     const contextDirectory = scenario.image.type === 'Build' ? scenario.image.context : scenario.directory
+    const buildargs = scenario.image.type === 'Build' ? scenario.image.args : {}
+    const hasBuildArgs = Object.keys(buildargs).length > 0
     const imageTag = getImageReference({
       name: `agent-eval/scenarios/${scenario.id}`,
       dockerfile: dockerfileContents,
       context: path.resolve(contextDirectory),
+      buildargs,
     })
 
     info('Building image: %s', imageTag)
@@ -171,6 +177,13 @@ async function buildScenarioImage({host = DefaultHost, scenario}: BuildScenarioI
         pack.finalize()
       },
     })
+
+    if (hasBuildArgs) {
+      return await buildImage(context, {
+        buildargs: {...buildargs},
+        t: imageTag,
+      })
+    }
 
     return await buildImage(context, {
       t: imageTag,

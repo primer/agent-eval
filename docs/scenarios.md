@@ -211,6 +211,25 @@ RUN npm install \
     && npm run build --if-present
 ```
 
+Use `args` to pass Docker build args. Entries with `undefined` values are omitted, so you can forward optional environment variables. Declare each arg with `ARG` in the stages that use it. Build args are part of the image tag, so different values build different images:
+
+```ts
+export default defineConfig({
+  prompt: 'Add a search feature that filters the list of projects by name.',
+  image: {
+    dockerfile: 'Dockerfile',
+    args: {
+      npm_config_registry: process.env.NPM_REGISTRY,
+    },
+  },
+})
+```
+
+```dockerfile
+FROM node:26-slim
+ARG npm_config_registry
+```
+
 Files declared in a check's or judge's `files` option are excluded from the build context so they are not available to the implementation agent.
 
 #### Setup and compatibility

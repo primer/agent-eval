@@ -29,3 +29,10 @@ that may be helpful for you in the course of development:
 You can all tasks available with `turbo` in [`turbo.json`](../turbo.json). You
 can optionally filter these tasks with `--filter` to target a specific
 workspace.
+
+## Benchmark dependencies
+
+The design-system benchmark copies the workspace-installed `@primer/mcp` and
+its dependencies into the sandbox and runs the server directly. Run
+`script/setup` before starting the benchmark; its setup does not install
+packages or pass package feed credentials into the sandbox.

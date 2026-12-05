@@ -7,6 +7,7 @@
   },
   "devDependencies": {
     "@primer/agent-eval": "workspace:*",
+    "@primer/mcp": "1.1.2",
     "@types/node": "^26.6.4",
     "typescript": "^6.0.3"
   }

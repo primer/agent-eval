@@ -1,16 +1,59 @@
+import fs from 'node:fs/promises'
+import {createRequire} from 'node:module'
+import path from 'node:path'
+import {fileURLToPath} from 'node:url'
 import {defineConfig} from '@primer/agent-eval/benchmark'
+
+const store = fileURLToPath(new URL('../node_modules/.pnpm', import.meta.url))
+const destination = '/home/node/.primer-mcp/node_modules/.pnpm'
+
+// Find the pnpm store entries that @primer/mcp needs at runtime. Each entry
+// keeps relative symlinks to its sibling entries, so copying only these
+// entries is enough to run the server in the sandbox.
+async function getStoreEntries(server: string): Promise<Set<string>> {
+  const entries = new Set<string>()
+  const pending = [server]
+
+  while (pending.length > 0) {
+    const packagePath = await fs.realpath(pending.pop()!)
+    const [entry] = path.relative(store, packagePath).split(path.sep)
+    if (!entry || entries.has(entry)) {
+      continue
+    }
+    entries.add(entry)
+
+    const modules = path.join(store, entry, 'node_modules')
+    for (const name of await fs.readdir(modules)) {
+      if (name.startsWith('@')) {
+        for (const scoped of await fs.readdir(path.join(modules, name))) {
+          pending.push(path.join(modules, name, scoped))
+        }
+      } else {
+        pending.push(path.join(modules, name))
+      }
+    }
+  }
+
+  return entries
+}
 
 export const benchmark = defineConfig({
   name: 'Design System',
   description: 'Benchmark the performance of agents with different design system tasks.',
   models: ['gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna', 'claude-opus-5.5', 'claude-sonnet-5'],
   async setup({sandbox}) {
-    // Setup the Primer MCP server locally
-    await sandbox.runCommand('npm', ['install', '-g', '@primer/mcp@latest'])
+    // Copy the workspace-installed Primer MCP server instead of installing it
+    // in the sandbox, which cannot reach authenticated package feeds.
+    // https://github.com/primer/agent-eval/issues/559
+    const server = path.dirname(path.dirname(createRequire(import.meta.url).resolve('@primer/mcp')))
+    for (const entry of await getStoreEntries(server)) {
+      await sandbox.copy(path.join(store, entry), `${destination}/${entry}`)
+    }
+
     await sandbox.addMcpServer('primer', {
       type: 'local',
-      command: 'npx',
-      args: ['--no-install', '@primer/mcp'],
+      command: 'node',
+      args: [`${destination}/${path.relative(store, server).split(path.sep).join('/')}/bin/mcp.js`],
       tools: ['*'],
     })
   },

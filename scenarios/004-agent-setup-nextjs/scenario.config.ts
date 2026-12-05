@@ -2,19 +2,6 @@ import {defineConfig} from '@primer/agent-eval/scenario'
 import type {JsonTestResults} from 'vitest/node'
 
 export default defineConfig({
-  image: 'agent-eval/scenarios/004-agent-setup-nextjs:local',
-  // agent-eval copies the scenario over the image, which restores the original
-  // package.json, so apply the install script's package changes again
-  async setup({sandbox}) {
-    const manifest = JSON.parse(await sandbox.readFile('package.json'))
-    manifest.name = 'example'
-    delete manifest.devDependencies?.['@primer/agent-eval']
-    await sandbox.writeFile('package.json', `${JSON.stringify(manifest, null, 2)}\n`)
-    const lockfile = JSON.parse(await sandbox.readFile('package-lock.json'))
-    lockfile.name = 'example'
-    lockfile.packages[''].name = 'example'
-    await sandbox.writeFile('package-lock.json', `${JSON.stringify(lockfile, null, 2)}\n`)
-  },
   description: 'Evaluate whether the agent configures a Next.js project to use Primer.',
   prompt: `Setup this project to work with Primer. Including a default page layout in app.tsx.`,
   tags: ['baseline', 'nextjs', 'primer', 'setup'],

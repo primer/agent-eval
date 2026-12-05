@@ -33,7 +33,6 @@ fi
 
 case "$mode" in
   run)
-    node "$repository_root/script/build-scenario-images.ts"
     node "$repository_root/packages/agent-eval/bin/agent-eval" \
       experiment run "$experiment_name" \
       --experiments "$repository_root/experiments" \
@@ -58,7 +57,6 @@ case "$mode" in
       exit 1
     fi
 
-    node "$repository_root/script/build-scenario-images.ts"
     node "$repository_root/packages/agent-eval/bin/agent-eval" \
       experiment plan run \
       --copilot-concurrency "${COPILOT_CONCURRENCY:-2}" \

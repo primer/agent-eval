@@ -5,7 +5,7 @@ import {debug, error as logError} from './logger'
 import type {Trial} from './trial/trial'
 import type {RunTrialResult} from './trial/run'
 import {runTrial} from './trial/run'
-import {buildScenarioImage} from './scenario/scenario'
+import {createScenarioImageBuilder} from './scenario/scenario'
 import {selectShard, type Shard} from './shard'
 
 /**
@@ -109,15 +109,13 @@ async function runPlan<T extends Trial>({
   const containerQueue = new Queue({
     concurrency: containerConcurrency,
   })
+  const buildScenarioImage = createScenarioImageBuilder(host)
 
   const results = await Promise.all(
     plan.trials.map(trial => {
       return retry(() => {
         return containerQueue.add(async () => {
-          const dockerImage = await buildScenarioImage({
-            host,
-            scenario: trial.scenario,
-          })
+          const dockerImage = await buildScenarioImage(trial.scenario)
           await using sandbox = await host.createSandbox({
             dockerImage,
           })

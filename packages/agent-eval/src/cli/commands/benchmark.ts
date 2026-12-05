@@ -11,6 +11,7 @@ import {
 } from '../../benchmark/output'
 import {createPlanFromManifest, selectPlanTrials, runPlan} from '../../plan'
 import {DefaultHost as host} from '../../host'
+import {preparePlan} from '../prepare-plan'
 import {debug, info} from '../../logger'
 import {parseShard} from '../../shard'
 import {
@@ -200,6 +201,7 @@ const benchmarkCommand = defineCommand({
                 shard,
               }),
             })
+            await preparePlan(plan)
             const runPlanResult = await runPlan({
               artifactsDirectory,
               copilotConcurrency,
@@ -268,6 +270,7 @@ const benchmarkCommand = defineCommand({
         const plan = createBenchmarkPlan({
           benchmark,
         })
+        await preparePlan(plan)
         const runPlanResult = await runPlan({
           artifactsDirectory,
           copilotConcurrency,

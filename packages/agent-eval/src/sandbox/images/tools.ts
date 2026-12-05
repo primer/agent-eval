@@ -3,6 +3,7 @@ import {Readable} from 'node:stream'
 import tarStream from 'tar-stream'
 import {buildImage, getImageReference, type ImageBuild} from '../../docker'
 import {AGENT_BROWSER_DIR, DEFAULT_DOCKER_IMAGE} from '../constants'
+import {MISE_VERSION} from './runtime'
 
 const COPILOT_CLI_VERSION = '1.0.117'
 const AGENT_BROWSER_VERSION = '0.45.0'
@@ -23,7 +24,7 @@ RUN mkdir -p /opt/agent-eval/node/bin \
     && cp /usr/local/bin/node /opt/agent-eval/node/bin/node
 
 RUN curl -fsSL https://mise.run -o /opt/agent-eval/install-mise.sh \
-    && MISE_VERSION=v2026.12.3 MISE_INSTALL_PATH=/usr/local/bin/mise sh /opt/agent-eval/install-mise.sh \
+    && MISE_VERSION=${MISE_VERSION} MISE_INSTALL_PATH=/usr/local/bin/mise sh /opt/agent-eval/install-mise.sh \
     && rm /opt/agent-eval/install-mise.sh
 
 # Copilot CLI setup
@@ -68,7 +69,7 @@ const buildargs = {
   COPILOT_CLI_VERSION,
 }
 
-let image: ImageBuild | null = null
+let image: Promise<ImageBuild> | undefined
 
 async function buildToolsImage(): Promise<ImageBuild> {
   const files = {
@@ -96,11 +97,11 @@ async function buildToolsImage(): Promise<ImageBuild> {
   })
 }
 
-async function getToolsImageBuild(): Promise<ImageBuild> {
-  if (image === null) {
-    image = await buildToolsImage()
-  }
-
+function getToolsImageBuild(): Promise<ImageBuild> {
+  image ??= buildToolsImage().catch(error => {
+    image = undefined
+    throw error
+  })
   return image
 }
 

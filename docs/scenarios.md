@@ -271,7 +271,7 @@ To clean up agent-eval images more broadly, omit the scenario name:
 agent-eval scenario image clean
 ```
 
-**This targets local scenario, sandbox, and shared tools images across projects.** Cleanup is based on image tags, not the scenarios directory, so `--scenarios` does not limit its scope. Prefer the named command when you only want to clean up one scenario.
+**This targets local scenario, sandbox, shared runtime, and tools images across projects.** Cleanup is based on image tags, not the scenarios directory, so `--scenarios` does not limit its scope. Prefer the named command when you only want to clean up one scenario.
 
 ### Requirements and help
 

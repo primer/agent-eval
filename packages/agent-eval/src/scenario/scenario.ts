@@ -128,61 +128,57 @@ async function getDockerfileContents(host: Host, scenario: Scenario): Promise<st
   return await host.fs.promises.readFile(scenario.image.dockerfile, 'utf8')
 }
 
-const pendingScenarioBuilds = new WeakMap<Scenario, Promise<ImageBuild>>()
-
 async function buildScenarioImage({host = DefaultHost, scenario}: BuildScenarioImageOptions): Promise<ImageBuild> {
-  const pendingScenarioBuild = pendingScenarioBuilds.get(scenario)
-  if (pendingScenarioBuild) {
-    return pendingScenarioBuild
-  }
-
-  const build = async () => {
-    const dockerfileContents = await getDockerfileContents(host, scenario)
-    const contextDirectory = scenario.image.type === 'Build' ? scenario.image.context : scenario.directory
-    const imageTag = getImageReference({
-      name: `agent-eval/scenarios/${scenario.id}`,
-      dockerfile: dockerfileContents,
-      context: path.resolve(contextDirectory),
-    })
-
-    info('Building image: %s', imageTag)
-
-    const ignoreFiles = getScenarioIgnoreFiles(scenario)
-    if (scenario.image.type === 'Build' && isPathInside(scenario.directory, scenario.image.dockerfile)) {
-      ignoreFiles.push({
-        filepath: scenario.image.dockerfile,
-        relativePath: path.relative(scenario.directory, scenario.image.dockerfile),
-      })
-    }
-
-    const ignored = new Set(
-      ignoreFiles.map(ignoreFile => {
-        return ignoreFile.filepath
-      }),
-    )
-    const context = host.archive.pack(contextDirectory, {
-      finalize: false,
-      ignore(filepath) {
-        return ignored.has(filepath)
-      },
-      finish(pack) {
-        pack.entry({name: 'Dockerfile'}, dockerfileContents)
-        pack.entry({name: '.dockerignore'}, `Dockerfile\n.dockerignore\n`)
-        pack.finalize()
-      },
-    })
-
-    return await buildImage(context, {
-      t: imageTag,
-    })
-  }
-  const promise = build()
-
-  pendingScenarioBuilds.set(scenario, promise)
-
-  return promise.finally(() => {
-    pendingScenarioBuilds.delete(scenario)
+  const dockerfileContents = await getDockerfileContents(host, scenario)
+  const contextDirectory = scenario.image.type === 'Build' ? scenario.image.context : scenario.directory
+  const imageTag = getImageReference({
+    name: `agent-eval/scenarios/${scenario.id}`,
+    dockerfile: dockerfileContents,
+    context: path.resolve(contextDirectory),
   })
+
+  info('Building image: %s', imageTag)
+
+  const ignored = new Set(getScenarioIgnoreFiles(scenario).map(file => file.filepath))
+  const context = host.archive.pack(contextDirectory, {
+    finalize: false,
+    ignore(filepath) {
+      return ignored.has(filepath)
+    },
+    finish(pack) {
+      pack.entry({name: 'Dockerfile'}, dockerfileContents)
+      pack.entry({name: '.dockerignore'}, `Dockerfile\n.dockerignore\n`)
+      pack.finalize()
+    },
+  })
+
+  return await buildImage(context, {
+    t: imageTag,
+  })
+}
+
+function createScenarioImageBuilder(host: Host) {
+  const images = new Map<string, Promise<ImageBuild>>()
+
+  return function build(scenario: Scenario): Promise<ImageBuild> {
+    const key = JSON.stringify([
+      scenario.id,
+      scenario.directory,
+      scenario.image,
+      getScenarioIgnoreFiles(scenario)
+        .map(file => file.filepath)
+        .sort(),
+    ])
+    let image = images.get(key)
+    if (!image) {
+      image = buildScenarioImage({host, scenario}).catch(error => {
+        images.delete(key)
+        throw error
+      })
+      images.set(key, image)
+    }
+    return image
+  }
 }
 
 const defaultScenarioSetup: TreatmentSetup = async ({sandbox}) => {
@@ -214,5 +210,5 @@ const defaultScenarioSetup: TreatmentSetup = async ({sandbox}) => {
   }
 }
 
-export {ScenarioSchema, getScenarioIgnoreFiles, buildScenarioImage, defaultScenarioSetup}
+export {ScenarioSchema, getScenarioIgnoreFiles, buildScenarioImage, createScenarioImageBuilder, defaultScenarioSetup}
 export type {Scenario}

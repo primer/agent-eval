@@ -125,7 +125,7 @@ automatically; manual builds are optional and can reuse Docker's build cache.
 
 Named cleanup targets local images tagged `agent-eval/scenarios/<name>:`,
 including older builds. **Omitting the name also targets all local agent-eval
-scenario, sandbox, and tools images across projects.** Cleanup accepts
+scenario, sandbox, shared runtime, and tools images across projects.** Cleanup accepts
 `--scenarios` but does not use it to restrict removal. It forces image removal
 but does not stop running containers.
 

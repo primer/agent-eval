@@ -1,7 +1,16 @@
-import {getImageReference, buildImageFromDockerfile, type ImageBuild} from '../../docker'
+import {getImageReference, buildImageFromDockerfile, inspectLocalImage, type ImageBuild} from '../../docker'
+import {MISE_VERSION, SANDBOX_SYSTEM_SETUP, SANDBOX_SYSTEM_LABEL, SANDBOX_SYSTEM_VERSION} from './runtime'
 import {getToolsImageBuild} from './tools'
 
-const DOCKERFILE = `ARG BASE_IMAGE
+function getDockerfile(systemPrepared: boolean): string {
+  const systemSetup = systemPrepared
+    ? 'COPY --from=tools /usr/local/bin/mise /usr/local/bin/mise'
+    : `${SANDBOX_SYSTEM_SETUP}
+RUN curl -fsSL https://mise.run -o /tmp/install-mise.sh \\
+    && MISE_VERSION=${MISE_VERSION} MISE_INSTALL_PATH=/usr/local/bin/mise sh /tmp/install-mise.sh \\
+    && rm /tmp/install-mise.sh`
+
+  return `ARG BASE_IMAGE
 ARG TOOLS_IMAGE
 
 FROM \${TOOLS_IMAGE} AS tools
@@ -11,14 +20,7 @@ COPY --from=tools /opt/agent-eval /opt/agent-eval
 
 USER root
 
-RUN apt-get update \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates chromium curl ffmpeg git \
-    && rm -rf /var/lib/apt/lists/*
-
-RUN curl -fsSL https://mise.run -o /tmp/install-mise.sh \
-    && MISE_VERSION=v2026.12.3 MISE_INSTALL_PATH=/usr/local/bin/mise sh /tmp/install-mise.sh \
-    && rm /tmp/install-mise.sh
-
+${systemSetup}
 RUN mkdir -p /etc/mise \
     && printf '%s\\n' '[settings]' 'idiomatic_version_file_enable_tools = ["npm", "pnpm", "yarn"]' > /etc/mise/config.toml
 
@@ -48,36 +50,41 @@ WORKDIR /home/sandbox/workspace
 
 CMD ["sleep", "infinity"]
 `
+}
 
 type GetSandboxImageBuildOptions = {
   baseImage: string
 }
 
-const images: Map<string, ImageBuild> = new Map()
+const images = new Map<string, Promise<ImageBuild>>()
 
 async function getSandboxImageBuild({baseImage}: GetSandboxImageBuildOptions): Promise<ImageBuild> {
   const toolsImage = await getToolsImageBuild()
+  const base = await inspectLocalImage(baseImage)
   const buildargs = {
     BASE_IMAGE: baseImage,
     TOOLS_IMAGE: toolsImage.tagName,
   }
+  const systemPrepared = base?.labels?.[SANDBOX_SYSTEM_LABEL] === SANDBOX_SYSTEM_VERSION
+  const dockerfile = getDockerfile(systemPrepared)
   const reference = getImageReference({
     name: 'agent-eval/sandbox',
-    dockerfile: DOCKERFILE,
+    dockerfile,
+    context: base?.id,
     buildargs,
   })
 
-  if (images.has(reference)) {
-    return images.get(reference)!
+  let image = images.get(reference)
+  if (!image) {
+    image = buildImageFromDockerfile(dockerfile, {
+      buildargs,
+      t: reference,
+    }).catch(error => {
+      images.delete(reference)
+      throw error
+    })
+    images.set(reference, image)
   }
-
-  const image = await buildImageFromDockerfile(DOCKERFILE, {
-    buildargs,
-    t: reference,
-  })
-
-  images.set(reference, image)
-
   return image
 }
 

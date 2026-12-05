@@ -165,7 +165,7 @@ jobs:
   test-e2e:
     runs-on: ubuntu-latest
     container:
-      image: mcr.microsoft.com/playwright:v1.64.0-jammy
+      image: mcr.microsoft.com/playwright:v1.65.1-jammy
       options: --ipc=host
     defaults:
       run:

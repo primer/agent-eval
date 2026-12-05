@@ -61,6 +61,14 @@ test('VirtualHost creates an empty writable filesystem by default', async () => 
   expect(host.vol.readFileSync('/example.txt', 'utf8')).toBe('example')
 })
 
+test('VirtualHost resolves relative paths against the working directory', async () => {
+  const host = VirtualHost.create({
+    [path.resolve('example.txt')]: 'example',
+  })
+
+  await expect(host.fs.promises.readFile('example.txt', 'utf8')).resolves.toBe('example')
+})
+
 test('VirtualHost archives read and write only their own filesystem', async () => {
   const source = VirtualHost.create({
     '/source/nested/example.txt': 'Source contents',

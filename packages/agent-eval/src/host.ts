@@ -48,7 +48,7 @@ class VirtualHost implements Host {
   vol: Volume
 
   constructor(json?: NestedDirectoryJSON) {
-    const {fs: virtualFs, vol} = memfs(json)
+    const {fs: virtualFs, vol} = memfs(json, {process})
     this.vol = vol
     // @ts-expect-error - not every constant is exposed but memfs should match
     // for our test cases

@@ -184,6 +184,17 @@ function isDockerNotFoundError(error: unknown): boolean {
   return error instanceof Error && 'statusCode' in error && error.statusCode === 404
 }
 
+async function inspectLocalImage(reference: string) {
+  try {
+    const image = await docker.getImage(reference).inspect()
+    return {id: image.Id, labels: image.Config?.Labels}
+  } catch (error) {
+    if (!isDockerNotFoundError(error)) {
+      throw error
+    }
+  }
+}
+
 const terminationHandlers = {
   SIGINT: () => {
     cleanupActiveContainers()
@@ -312,5 +323,14 @@ async function exec({container, ...rest}: ExecOptions): Promise<CommandResult> {
   })
 }
 
-export {createContainer, removeContainer, buildImage, buildImageFromDockerfile, exec, getImageTag, getImageReference}
+export {
+  createContainer,
+  removeContainer,
+  buildImage,
+  buildImageFromDockerfile,
+  exec,
+  getImageTag,
+  getImageReference,
+  inspectLocalImage,
+}
 export type {ImageBuild, RunningContainer}

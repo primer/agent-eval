@@ -5,7 +5,7 @@ import {afterEach, expect, test, vi} from 'vitest'
 import {buildImage} from '../docker'
 import {VirtualHost} from '../host'
 import {DEFAULT_DOCKER_IMAGE} from '../sandbox/constants'
-import {buildScenarioImage, type Scenario} from './scenario'
+import {buildScenarioImage, createScenarioImageBuilder, type Scenario} from './scenario'
 
 vi.mock('../docker', async importOriginal => {
   const original = await importOriginal<typeof import('../docker')>()
@@ -115,3 +115,48 @@ test.each(['Default', 'Reference', 'Build'] as const)(
     }
   },
 )
+
+test('shares concurrent and later builds within a plan, but not across plans', async () => {
+  const host = VirtualHost.create({'/fixtures/example/package.json': '{}'})
+  const scenario: Scenario = {
+    id: 'example',
+    directory: '/fixtures/example',
+    prompt: 'Update the example',
+    tags: [],
+    checks: [],
+    judges: [],
+    image: {type: 'Default'},
+  }
+  const build = createScenarioImageBuilder(host)
+
+  const [first, second] = await Promise.all([build(scenario), build({...scenario})])
+  expect(second).toEqual(first)
+  await expect(build(scenario)).resolves.toEqual(first)
+  expect(buildImage).toHaveBeenCalledOnce()
+
+  await createScenarioImageBuilder(host)(scenario)
+  expect(buildImage).toHaveBeenCalledTimes(2)
+})
+
+test('lets a failed scenario build be retried within the same plan', async () => {
+  const host = VirtualHost.create({'/fixtures/example/package.json': '{}'})
+  const scenario: Scenario = {
+    id: 'example',
+    directory: '/fixtures/example',
+    prompt: 'Update the example',
+    tags: [],
+    checks: [],
+    judges: [],
+    image: {type: 'Default'},
+  }
+  vi.mocked(buildImage).mockImplementationOnce(async context => {
+    await Readable.from(context).toArray()
+    throw new Error('Docker build failed')
+  })
+  const build = createScenarioImageBuilder(host)
+  await expect(build(scenario)).rejects.toThrow('Docker build failed')
+  await expect(build(scenario)).resolves.toMatchObject({
+    tagName: expect.stringContaining('agent-eval/scenarios/example:'),
+  })
+  expect(buildImage).toHaveBeenCalledTimes(2)
+})

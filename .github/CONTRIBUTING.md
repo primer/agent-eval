@@ -34,15 +34,19 @@ workspace.
 
 Each scenario has a `Dockerfile` that `script/build-scenario-images.ts` builds
 from the repository root and tags `agent-eval/scenarios/<scenario>:local`. Its
-`install` stage renames the package to `example`, removes the
+shared runtime base provides Chromium and ffmpeg. The sandbox reuses those
+packages and the tools image's mise binary for each fixture. The `install`
+stage renames the package to `example`, removes the
 `@primer/agent-eval` devDependency, and runs `npm install`. Its `build` stage copies the scenario files and runs the build
 script. The script then builds the agent-eval scenario image on top. The
 scenario config uses the local image, and its `setup` renames the package to
 `example` and removes the devDependency again, because agent-eval copies the
 scenario files over the image.
 
-`script/run-experiment.sh` and `script/run-benchmark.sh` build these images
-before they run trials. To build them yourself:
+`script/run-experiment.sh` and `script/run-benchmark.sh` prebuild only the local
+fixture images used by the selected trials, after applying runner and shard
+filters. Agent-eval adds the workspace overlay on first use and reuses it for
+the rest of the run. To build fixtures and their overlays yourself:
 
 ```sh
 node script/build-scenario-images.ts [scenario...]

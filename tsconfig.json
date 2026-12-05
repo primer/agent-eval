@@ -1,4 +1,14 @@
 {
   "extends": "./tsconfig.base.json",
-  "include": ["vitest.config.ts", "script/*.ts", "benchmarks/*.ts", "experiments/*.ts", "scenarios/*/scenario.config.ts"]
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "noEmit": true
+  },
+  "include": [
+    "vitest.config.ts",
+    "script/*.ts",
+    "benchmarks/*.ts",
+    "experiments/*.ts",
+    "scenarios/*/scenario.config.ts"
+  ]
 }

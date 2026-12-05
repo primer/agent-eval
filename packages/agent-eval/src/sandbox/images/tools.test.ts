@@ -37,7 +37,8 @@ let toolsBuildDefinition: Promise<{dockerfile: string; buildargs: Record<string,
 
 function getToolsBuildDefinition(): Promise<{dockerfile: string; buildargs: Record<string, string>}> {
   toolsBuildDefinition ??= (async () => {
-    await getToolsImageBuild()
+    await Promise.all([getToolsImageBuild(), getToolsImageBuild()])
+    expect(buildImage).toHaveBeenCalledOnce()
 
     const [context, options] = vi.mocked(buildImage).mock.calls[0]!
     const archive = await buffer(context)

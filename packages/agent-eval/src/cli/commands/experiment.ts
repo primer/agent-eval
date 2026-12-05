@@ -10,6 +10,7 @@ import {
 } from '../../experiment/output'
 import {createExperimentPlan, createExperimentPlanManifest, parseExperimentPlanManifest} from '../../experiment/plan'
 import {DefaultHost as host} from '../../host'
+import {preparePlan} from '../prepare-plan'
 import {debug, info} from '../../logger'
 import {createPlanFromManifest, selectPlanTrials, runPlan} from '../../plan'
 import {parseShard} from '../../shard'
@@ -202,6 +203,7 @@ const experimentCommand = defineCommand({
                 shard,
               }),
             })
+            await preparePlan(plan)
             const runPlanResult = await runPlan({
               artifactsDirectory,
               copilotConcurrency,
@@ -266,6 +268,7 @@ const experimentCommand = defineCommand({
           name: args.name,
         })
         const plan = createExperimentPlan({experiment})
+        await preparePlan(plan)
         const runPlanResult = await runPlan({
           artifactsDirectory,
           copilotConcurrency,

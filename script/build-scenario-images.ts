@@ -4,12 +4,20 @@ import {spawn} from 'node:child_process'
 import {readFile, readdir, realpath, stat} from 'node:fs/promises'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {createConcurrently, KillOthers, Logger, LogError, LogOutput} from 'concurrently'
 import type {FlowController} from 'concurrently'
+import {DEFAULT_DOCKER_IMAGE} from '../packages/agent-eval/src/sandbox/constants.ts'
+import {
+  SANDBOX_SYSTEM_LABEL,
+  SANDBOX_SYSTEM_SETUP,
+  SANDBOX_SYSTEM_VERSION,
+} from '../packages/agent-eval/src/sandbox/images/runtime.ts'
+import type {Scenario} from '../packages/agent-eval/src/scenario/scenario'
 
 const repositoryRoot = fileURLToPath(new URL('../', import.meta.url))
 const tokenVariables = ['CFS_TOKEN_FILE', 'CFS_FEED_TOKEN_FILE', 'AZURE_FEDERATED_TOKEN_FILE']
 const workerArgument = '--scenario-image-worker'
+const fixturesOnlyArgument = '--fixtures-only'
+const runtimeImage = `agent-eval/scenario-runtime:${DEFAULT_DOCKER_IMAGE.replaceAll(':', '-')}-${SANDBOX_SYSTEM_VERSION.slice(0, 16)}`
 const packageSources = ['public', 'cfs'] as const
 type PackageSource = (typeof packageSources)[number]
 
@@ -88,6 +96,24 @@ async function usesLocalImage(name: string): Promise<boolean> {
   return config.includes(`image: 'agent-eval/scenarios/${name}:local'`)
 }
 
+async function selectLocalFixtures(scenarios: ReadonlyArray<Pick<Scenario, 'directory' | 'image'>>): Promise<string[]> {
+  const scenariosDirectory = path.join(repositoryRoot, 'scenarios')
+  const names = new Set<string>()
+  for (const {directory, image} of scenarios) {
+    const name = path.basename(directory)
+    if (
+      path.dirname(directory) === scenariosDirectory &&
+      image.type === 'Reference' &&
+      image.name === `agent-eval/scenarios/${name}:local` &&
+      !names.has(name) &&
+      (await usesLocalImage(name))
+    ) {
+      names.add(name)
+    }
+  }
+  return [...names]
+}
+
 async function scenarioDirectories(names: ReadonlyArray<string>): Promise<Array<string>> {
   if (names.length === 0) {
     const entries = (await readdir(path.join(repositoryRoot, 'scenarios'))).sort()
@@ -113,13 +139,17 @@ async function scenarioDirectories(names: ReadonlyArray<string>): Promise<Array<
   return Array.from(directories)
 }
 
-async function runCommand(command: string, args: ReadonlyArray<string>): Promise<void> {
+async function runCommand(command: string, args: ReadonlyArray<string>, input?: string): Promise<void> {
   await new Promise<void>((resolve, reject) => {
     const child = spawn(command, args, {
       cwd: repositoryRoot,
-      stdio: 'inherit',
+      stdio: [input === undefined ? 'inherit' : 'pipe', 'inherit', 'inherit'],
     })
     child.on('error', reject)
+    if (child.stdin) {
+      child.stdin.on('error', reject)
+      child.stdin.end(input)
+    }
     child.on('close', (code, signal) => {
       if (code === 0) {
         resolve()
@@ -130,12 +160,14 @@ async function runCommand(command: string, args: ReadonlyArray<string>): Promise
   })
 }
 
-async function buildScenario(directory: string, packageSource: PackageSource): Promise<void> {
+async function buildScenario(directory: string, packageSource: PackageSource, fixturesOnly: boolean): Promise<void> {
   const name = path.basename(directory)
   const args = [
     'build',
     '--file',
     `${directory}/Dockerfile`,
+    '--build-arg',
+    `SANDBOX_IMAGE=${runtimeImage}`,
     '--build-arg',
     `PACKAGE_SOURCE=${packageSource}`,
     '--tag',
@@ -151,34 +183,20 @@ async function buildScenario(directory: string, packageSource: PackageSource): P
   } else {
     await runCommand('gh', ['cfs', '--', 'docker', ...args])
   }
-  await runCommand('node', [
-    'packages/agent-eval/bin/agent-eval',
-    'scenario',
-    'image',
-    'build',
-    name,
-    `--scenarios=${path.dirname(directory)}`,
-  ])
+  if (!fixturesOnly) {
+    await runCommand('node', [
+      'packages/agent-eval/bin/agent-eval',
+      'scenario',
+      'image',
+      'build',
+      name,
+      `--scenarios=${path.dirname(directory)}`,
+    ])
+  }
   console.log(`Built ${name}`)
 }
 
-async function main(): Promise<void> {
-  if (process.argv[2] === workerArgument) {
-    const directory = process.argv[3]
-    if (
-      !directory ||
-      process.argv.length !== 4 ||
-      !/^[0-9]/.test(path.basename(directory)) ||
-      directory !== `scenarios/${path.basename(directory)}`
-    ) {
-      throw new Error('Invalid scenario image worker directory')
-    }
-    const packageSource = parsePackageSource(process.env.AGENT_EVAL_PACKAGE_SOURCE)
-    await checkTokenPaths()
-    await buildScenario(directory, packageSource)
-    return
-  }
-
+async function buildScenarioImages(names: ReadonlyArray<string>, {fixturesOnly = false} = {}): Promise<void> {
   parsePackageSource(process.env.AGENT_EVAL_PACKAGE_SOURCE)
   const value = process.env.SCENARIO_BUILD_CONCURRENCY || '4'
   const concurrency = Number(value)
@@ -186,12 +204,22 @@ async function main(): Promise<void> {
     throw new Error('SCENARIO_BUILD_CONCURRENCY must be a positive integer')
   }
 
-  const directories = await scenarioDirectories(process.argv.slice(2))
+  if (fixturesOnly && names.length === 0) {
+    return
+  }
+  const directories = await scenarioDirectories(names)
   await checkTokenPaths()
   if (directories.length === 0) {
     return
   }
 
+  await runCommand(
+    'docker',
+    ['build', '--tag', runtimeImage, '-'],
+    `FROM ${DEFAULT_DOCKER_IMAGE}\n${SANDBOX_SYSTEM_SETUP}\nLABEL ${SANDBOX_SYSTEM_LABEL}=${SANDBOX_SYSTEM_VERSION}\n`,
+  )
+
+  const {createConcurrently, KillOthers, Logger, LogError, LogOutput} = await import('concurrently')
   const abortController = new AbortController()
   const stopOnFailure: FlowController = {
     handle(commands) {
@@ -229,7 +257,12 @@ async function main(): Promise<void> {
       spawn: (command, options) => {
         return spawn(
           process.execPath,
-          [fileURLToPath(import.meta.url), workerArgument, directories[Number(command)]],
+          [
+            fileURLToPath(import.meta.url),
+            workerArgument,
+            directories[Number(command)],
+            ...(fixturesOnly ? [fixturesOnlyArgument] : []),
+          ],
           options,
         )
       },
@@ -247,16 +280,40 @@ async function main(): Promise<void> {
     },
   )
 
+  await result.catch(error => {
+    throw new Error('Scenario image builds failed', {cause: error})
+  })
+}
+
+async function main(args: string[]): Promise<void> {
+  if (args[0] === workerArgument) {
+    const [, directory, mode, ...rest] = args
+    if (
+      !directory ||
+      (mode !== undefined && mode !== fixturesOnlyArgument) ||
+      rest.length !== 0 ||
+      !/^[0-9]/.test(path.basename(directory)) ||
+      directory !== `scenarios/${path.basename(directory)}`
+    ) {
+      throw new Error('Invalid scenario image worker arguments')
+    }
+    const packageSource = parsePackageSource(process.env.AGENT_EVAL_PACKAGE_SOURCE)
+    await checkTokenPaths()
+    await buildScenario(directory, packageSource, mode === fixturesOnlyArgument)
+    return
+  }
+
+  const fixturesOnly = args[0] === fixturesOnlyArgument
+  await buildScenarioImages(fixturesOnly ? args.slice(1) : args, {fixturesOnly})
+}
+
+if (import.meta.main) {
   try {
-    await result
-  } catch {
+    await main(process.argv.slice(2))
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error))
     process.exitCode = 1
   }
 }
 
-try {
-  await main()
-} catch (error) {
-  console.error(error instanceof Error ? error.message : String(error))
-  process.exitCode = 1
-}
+export {buildScenarioImages, selectLocalFixtures}

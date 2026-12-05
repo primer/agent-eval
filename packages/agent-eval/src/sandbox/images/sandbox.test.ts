@@ -1,5 +1,6 @@
-import {expect, test, vi} from 'vitest'
-import {buildImageFromDockerfile} from '../../docker'
+import {beforeEach, expect, test, vi} from 'vitest'
+import {buildImageFromDockerfile, inspectLocalImage} from '../../docker'
+import {SANDBOX_SYSTEM_LABEL, SANDBOX_SYSTEM_VERSION} from './runtime'
 import {getSandboxImageBuild} from './sandbox'
 
 vi.mock('../../docker', async importOriginal => {
@@ -9,7 +10,12 @@ vi.mock('../../docker', async importOriginal => {
     buildImageFromDockerfile: vi.fn<typeof original.buildImageFromDockerfile>(async (_dockerfile, options) => {
       return {tagName: options.t}
     }),
+    inspectLocalImage: vi.fn<typeof original.inspectLocalImage>(),
   }
+})
+
+beforeEach(() => {
+  vi.clearAllMocks()
 })
 
 vi.mock('./tools', () => {
@@ -44,4 +50,28 @@ test('augments custom images with walkthrough tools, mise, a writable workspace,
   expect(dockerfile).not.toContain('npm install --global corepack')
   expect(dockerfile).toContain('npm config set prefix /home/node/.npm-global')
   expect(dockerfile).toContain('ENV PATH="/home/node/.npm-global/bin:${PATH}"')
+})
+
+test('shares the sandbox build and skips system installs for a prepared base', async () => {
+  vi.mocked(inspectLocalImage)
+    .mockResolvedValueOnce({
+      id: 'sha256:prepared',
+      labels: {[SANDBOX_SYSTEM_LABEL]: SANDBOX_SYSTEM_VERSION},
+    })
+    .mockResolvedValueOnce({
+      id: 'sha256:prepared',
+      labels: {[SANDBOX_SYSTEM_LABEL]: SANDBOX_SYSTEM_VERSION},
+    })
+  const [first, second] = await Promise.all([
+    getSandboxImageBuild({baseImage: 'fixture:prepared'}),
+    getSandboxImageBuild({baseImage: 'fixture:prepared'}),
+  ])
+
+  expect(first).toEqual(second)
+  expect(buildImageFromDockerfile).toHaveBeenCalledOnce()
+  const [dockerfile] = vi.mocked(buildImageFromDockerfile).mock.calls[0]!
+  expect(dockerfile).not.toContain('apt-get')
+  expect(dockerfile).not.toContain('https://mise.run')
+  expect(dockerfile).toContain('COPY --from=tools /usr/local/bin/mise /usr/local/bin/mise')
+  expect(dockerfile).toContain('COPY --from=tools /opt/agent-eval /opt/agent-eval')
 })

@@ -31,6 +31,7 @@ const config = defineConfig([
     input: {
       benchmark: 'src/benchmark.ts',
       cli: 'src/cli.ts',
+      'cli/prepare-plan': 'src/cli/prepare-plan.ts',
       experiment: 'src/experiment.ts',
       index: 'src/index.ts',
       scenario: 'src/scenario.ts',

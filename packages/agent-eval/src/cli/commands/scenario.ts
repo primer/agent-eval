@@ -100,7 +100,12 @@ const scenarioCommand = defineCommand({
               }
             } else {
               info('Removing all Docker images for scenarios in directory: %s', scenariosDirectory)
-              const tagGroups = ['agent-eval/tools', 'agent-eval/sandbox', 'agent-eval/scenarios']
+              const tagGroups = [
+                'agent-eval/tools',
+                'agent-eval/sandbox',
+                'agent-eval/scenarios',
+                'agent-eval/scenario-runtime',
+              ]
               const images = await docker.listImages().then(images => {
                 return images.filter(image => {
                   return image.RepoTags?.some(tag => {

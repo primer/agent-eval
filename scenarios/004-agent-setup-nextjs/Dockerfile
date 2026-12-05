@@ -1,14 +1,9 @@
 # syntax=docker/dockerfile:1
+# check=skip=InvalidDefaultArgInFrom
 
-# Build with script/build-scenario-images.ts from the repository root. Keep the
-# base image in sync with DEFAULT_DOCKER_IMAGE in
-# packages/agent-eval/src/sandbox/constants.ts.
-FROM node:26.10.0-slim AS install
-
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates chromium curl git \
-    && rm -rf /var/lib/apt/lists \
-    && mkdir -p /var/lib/apt/lists
+# Build with script/build-scenario-images.ts from the repository root.
+ARG SANDBOX_IMAGE
+FROM ${SANDBOX_IMAGE} AS install
 
 WORKDIR /home/sandbox/workspace
 

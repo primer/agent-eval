@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises'
+import {createRequire} from 'node:module'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {defineConfig} from '@primer/agent-eval/benchmark'
@@ -9,9 +10,9 @@ const destination = '/home/node/.primer-mcp/node_modules/.pnpm'
 // Find the pnpm store entries that @primer/mcp needs at runtime. Each entry
 // keeps relative symlinks to its sibling entries, so copying only these
 // entries is enough to run the server in the sandbox.
-async function getStoreEntries(): Promise<Set<string>> {
+async function getStoreEntries(server: string): Promise<Set<string>> {
   const entries = new Set<string>()
-  const pending = [fileURLToPath(new URL('../node_modules/@primer/mcp', import.meta.url))]
+  const pending = [server]
 
   while (pending.length > 0) {
     const packagePath = await fs.realpath(pending.pop()!)
@@ -44,11 +45,11 @@ export const benchmark = defineConfig({
     // Copy the workspace-installed Primer MCP server instead of installing it
     // in the sandbox, which cannot reach authenticated package feeds.
     // https://github.com/primer/agent-eval/issues/559
-    for (const entry of await getStoreEntries()) {
+    const server = path.dirname(path.dirname(createRequire(import.meta.url).resolve('@primer/mcp')))
+    for (const entry of await getStoreEntries(server)) {
       await sandbox.copy(path.join(store, entry), `${destination}/${entry}`)
     }
 
-    const server = await fs.realpath(fileURLToPath(new URL('../node_modules/@primer/mcp', import.meta.url)))
     await sandbox.addMcpServer('primer', {
       type: 'local',
       command: 'node',

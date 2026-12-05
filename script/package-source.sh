@@ -115,9 +115,10 @@ configure_package_source() {
 
   # Job control gives the proxy its own process group, so terminal signals reach only agent-eval
   set -m
-  REGISTRY_PROXY_LISTEN_HOST="$listen_host" REGISTRY_PROXY_PORT="$port" REGISTRY_PROXY_READY_FILE="$lock_path/ready" \
+  REGISTRY_PROXY_SCRIPT="$repository_root/script/registry-proxy.ts" \
+    REGISTRY_PROXY_LISTEN_HOST="$listen_host" REGISTRY_PROXY_PORT="$port" REGISTRY_PROXY_READY_FILE="$lock_path/ready" \
     gh cfs -- npm exec --yes --package=verdaccio@7.1.2 \
-    -c "node \"$repository_root/script/registry-proxy.ts\"" >"$log_path" 2>&1 &
+    -c 'node "$REGISTRY_PROXY_SCRIPT"' >"$log_path" 2>&1 &
   registry_proxy_pid=$!
   set +m
 

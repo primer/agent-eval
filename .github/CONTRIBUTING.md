@@ -29,3 +29,41 @@ that may be helpful for you in the course of development:
 You can all tasks available with `turbo` in [`turbo.json`](../turbo.json). You
 can optionally filter these tasks with `--filter` to target a specific
 workspace.
+
+## Scenario dependencies
+
+Each scenario has a `Dockerfile` that `script/build-scenario-images.ts` builds
+from the repository root and tags `agent-eval/scenarios/<scenario>:local`. Its
+`install` stage renames the package to `example`, removes the
+`@primer/agent-eval` devDependency, and runs `npm install`. Its `build` stage copies the scenario files and runs the build
+script. The script then builds the agent-eval scenario image on top. The
+scenario config uses the local image, and its `setup` renames the package to
+`example` and removes the devDependency again, because agent-eval copies the
+scenario files over the image.
+
+`script/run-experiment.sh` and `script/run-benchmark.sh` build these images
+before they run trials. To build them yourself:
+
+```sh
+node script/build-scenario-images.ts [scenario...]
+```
+
+The script builds 4 scenarios at a time. Set `SCENARIO_BUILD_CONCURRENCY` to
+change this.
+
+| `AGENT_EVAL_PACKAGE_SOURCE` | Installs dependencies from                        |
+| :-------------------------- | :------------------------------------------------ |
+| `public` (default)          | The public npm registry                           |
+| `cfs`                       | GitHub Central Feed Services (CFS) through gh cfs |
+
+With `cfs`, the build script runs `docker build` through `gh cfs`, which needs
+the gh-cfs extension and a `gh cfs login`. If `CFS_TOKEN_FILE` is set, the
+script passes that file as the `cfs_feed_token` build secret instead. Keep token
+files outside the repository; the script fails if one is inside it.
+
+```sh
+AGENT_EVAL_PACKAGE_SOURCE=cfs script/run-experiment.sh <experiment-name>
+```
+
+When you copy a scenario, update the scenario directory in its `Dockerfile` and
+the image name in its config.

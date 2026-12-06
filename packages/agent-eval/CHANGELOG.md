@@ -1,5 +1,15 @@
 # @primer/agent-eval
 
+## 0.20.0
+
+### Minor Changes
+
+- b8d28bb: Add `args` to scenario `image` config to pass Docker build args to scenario image builds
+
+### Patch Changes
+
+- e97a1dd: Build the sandbox tools image without downloading packages from npm
+
 ## 0.19.0
 
 ### Minor Changes

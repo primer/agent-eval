@@ -106,6 +106,25 @@ scenario directory. `context` defaults to `.`. With an image reference, the
 harness copies the scenario files into `/home/sandbox/workspace`. With a
 Dockerfile, copy the project to that location yourself.
 
+`args` passes Docker build args to a Dockerfile build. Entries with
+`undefined` values are omitted. Declare each arg with `ARG` in the stages
+that use it. Different values produce different image tags:
+
+```ts
+image: {
+  dockerfile: 'Dockerfile',
+  args: {
+    npm_config_registry: process.env.NPM_REGISTRY,
+  },
+},
+```
+
+```dockerfile
+FROM node:26-slim
+ARG npm_config_registry
+RUN npm install
+```
+
 Setting `image` disables default scenario setup. Prepare dependencies and build
 the project in the Dockerfile or an explicit scenario `setup` callback.
 An explicit `setup` also replaces default setup when `image` is omitted.

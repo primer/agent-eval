@@ -1,38 +1,16 @@
-# syntax=docker/dockerfile:1
+FROM node:26.10.0-slim
 
-# Build with script/build-scenario-images.ts from the repository root. Keep the
-# base image in sync with DEFAULT_DOCKER_IMAGE in
-# packages/agent-eval/src/sandbox/constants.ts.
-FROM node:26.10.0-slim AS install
+# Optional npm registry for the node user (set through AGENT_EVAL_NPM_REGISTRY)
+ARG NPM_REGISTRY=""
+RUN if [ -n "$NPM_REGISTRY" ]; then printf 'registry=%s\n' "$NPM_REGISTRY" > /home/node/.npmrc && chown node:node /home/node/.npmrc; fi
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates chromium curl git \
-    && rm -rf /var/lib/apt/lists \
-    && mkdir -p /var/lib/apt/lists
-
+RUN mkdir -p /home/sandbox/workspace && chown node:node /home/sandbox/workspace
 WORKDIR /home/sandbox/workspace
 
-COPY script/install-scenario-dependencies /usr/local/lib/agent-eval/install-scenario-dependencies
-COPY scenarios/000-nextjs-template/package.json ./
-
-ARG PACKAGE_SOURCE=public
-RUN --mount=type=secret,id=cfs_feed_token,required=false \
-    --mount=type=tmpfs,target=/run/cfs-auth \
-    PACKAGE_SOURCE="$PACKAGE_SOURCE" sh /usr/local/lib/agent-eval/install-scenario-dependencies \
-    && chown -R node:node /home/sandbox/workspace
+COPY --chown=node:node . .
 
 USER node
-
-FROM install AS build
-
-COPY --chown=node:node scenarios/000-nextjs-template/ ./
-COPY --from=install --chown=node:node /home/sandbox/workspace/package.json ./package.json
-
-RUN npm run --if-present build \
-    && mkdir -p /tmp/scenario-build \
-    && if [ -d dist ]; then cp -R dist /tmp/scenario-build/; fi \
-    && if [ -d .next ]; then cp -R .next /tmp/scenario-build/; fi
-
-FROM install AS final
-
-COPY --from=build --chown=node:node /tmp/scenario-build/ ./
+RUN npm pkg set name=example \
+  && npm pkg delete devDependencies.@primer/agent-eval \
+  && npm install \
+  && npm run build

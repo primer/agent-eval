@@ -19,12 +19,26 @@ type DockerImageConfig =
       type: 'Build'
       dockerfile: string
       context: string
-      // TODO: ignore, args
+      args: Readonly<Record<string, string>>
     }
 
 const DefaultDockerImageConfig = {
   type: 'Default',
 } as const
+
+// Drops undefined values so configs can pass optional environment variables,
+// for example `args: {NPM_REGISTRY: process.env.NPM_REGISTRY}`
+function parseBuildArgs(args: Record<string, string | undefined>): Readonly<Record<string, string>> {
+  const parsed: Record<string, string> = {}
+
+  for (const [key, value] of Object.entries(args)) {
+    if (value !== undefined) {
+      parsed[key] = value
+    }
+  }
+
+  return parsed
+}
 
 const DockerImageConfigInputSchema = z.pipe(
   z.optional(
@@ -36,6 +50,7 @@ const DockerImageConfigInputSchema = z.pipe(
       z.object({
         dockerfile: z.string(),
         context: z._default(z.string(), '.'),
+        args: z._default(z.record(z.string(), z.optional(z.string())), {}),
       }),
     ]),
   ),
@@ -63,6 +78,7 @@ const DockerImageConfigInputSchema = z.pipe(
       type: 'Build',
       dockerfile: image.dockerfile,
       context: image.context,
+      args: parseBuildArgs(image.args),
     } as const
   }),
 )
@@ -118,6 +134,7 @@ function parseScenarioConfig(host: Host, scenarioDirectory: string, input: unkno
           type: 'Build',
           dockerfile,
           context,
+          args: image.args,
         } as const
       }),
     ),
@@ -134,6 +151,7 @@ const DockerImageConfigSchema = z.discriminatedUnion('type', [
     type: z.literal('Build'),
     dockerfile: z.string(),
     context: z.string(),
+    args: z._default(z.readonly(z.record(z.string(), z.string())), {}),
   }),
 ]) satisfies z.ZodMiniType<DockerImageConfig>
 

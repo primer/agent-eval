@@ -2,7 +2,7 @@ import path from 'node:path'
 import {Readable} from 'node:stream'
 import {pipeline} from 'node:stream/promises'
 import {afterEach, expect, test, vi} from 'vitest'
-import {buildImage} from '../docker'
+import {buildImage, getImageReference} from '../docker'
 import {VirtualHost} from '../host'
 import {DEFAULT_DOCKER_IMAGE} from '../sandbox/constants'
 import {buildScenarioImage, type Scenario} from './scenario'
@@ -85,7 +85,7 @@ test.each(['Default', 'Reference', 'Build'] as const)(
         judges: [],
         image:
           type === 'Build'
-            ? {type, dockerfile: path.join(directory, 'Dockerfile'), context: directory}
+            ? {type, dockerfile: path.join(directory, 'Dockerfile'), context: directory, args: {}}
             : type === 'Reference'
               ? {type, name: 'node:26-slim'}
               : {type},
@@ -109,9 +109,54 @@ test.each(['Default', 'Reference', 'Build'] as const)(
         type,
         dockerfile: '/first/example/Dockerfile',
         context: '/second/example',
+        args: {},
       }
       const differentContext = await buildScenarioImage({host, scenario})
       expect(differentContext.tagName).toBe(second.tagName)
     }
   },
 )
+
+test('Build images pass build args and include them in the tag only when set', async () => {
+  const host = VirtualHost.create({
+    '/scenarios/example/Dockerfile': 'FROM node:26-slim\nARG NPM_REGISTRY\n',
+  })
+  const createScenario = (args: Record<string, string>): Scenario => {
+    return {
+      id: 'example',
+      directory: '/scenarios/example',
+      prompt: 'Update the example',
+      tags: [],
+      checks: [],
+      judges: [],
+      image: {
+        type: 'Build',
+        dockerfile: '/scenarios/example/Dockerfile',
+        context: '/scenarios/example',
+        args,
+      },
+    }
+  }
+
+  const withoutArgs = await buildScenarioImage({host, scenario: createScenario({})})
+  const first = await buildScenarioImage({host, scenario: createScenario({NPM_REGISTRY: 'http://localhost:4873/'})})
+  const second = await buildScenarioImage({host, scenario: createScenario({NPM_REGISTRY: 'http://localhost:4874/'})})
+
+  expect(
+    vi.mocked(buildImage).mock.calls.map(([, options]) => {
+      return options
+    }),
+  ).toEqual([
+    {t: withoutArgs.tagName},
+    {buildargs: {NPM_REGISTRY: 'http://localhost:4873/'}, t: first.tagName},
+    {buildargs: {NPM_REGISTRY: 'http://localhost:4874/'}, t: second.tagName},
+  ])
+  expect(new Set([withoutArgs.tagName, first.tagName, second.tagName]).size).toBe(3)
+  expect(withoutArgs.tagName).toBe(
+    getImageReference({
+      name: 'agent-eval/scenarios/example',
+      dockerfile: 'FROM node:26-slim\nARG NPM_REGISTRY\n',
+      context: '/scenarios/example',
+    }),
+  )
+})

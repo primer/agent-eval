@@ -2,22 +2,15 @@ import {defineConfig} from '@primer/agent-eval/scenario'
 import type {JsonTestResults} from 'vitest/node'
 
 export default defineConfig({
-  image: 'agent-eval/scenarios/001-agent-uses-button-from-primer:local',
-  // agent-eval copies the scenario over the image, which restores the original
-  // package.json, so apply the install script's package changes again
-  async setup({sandbox}) {
-    const manifest = JSON.parse(await sandbox.readFile('package.json'))
-    manifest.name = 'example'
-    delete manifest.devDependencies?.['@primer/agent-eval']
-    await sandbox.writeFile('package.json', `${JSON.stringify(manifest, null, 2)}\n`)
-    const lockfile = JSON.parse(await sandbox.readFile('package-lock.json'))
-    lockfile.name = 'example'
-    lockfile.packages[''].name = 'example'
-    await sandbox.writeFile('package-lock.json', `${JSON.stringify(lockfile, null, 2)}\n`)
-  },
   description: 'Evaluate whether the agent uses a primary Primer button with the requested label.',
   prompt: `Update the index page to use a primary button with the text 'Submit'`,
   tags: ['baseline', 'button', 'component', 'nextjs', 'primer'],
+  image: {
+    dockerfile: 'Dockerfile',
+    args: {
+      NPM_REGISTRY: process.env.AGENT_EVAL_NPM_REGISTRY,
+    },
+  },
   checks: [
     {
       name: 'node-tests',

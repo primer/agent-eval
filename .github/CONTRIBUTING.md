@@ -30,40 +30,35 @@ You can all tasks available with `turbo` in [`turbo.json`](../turbo.json). You
 can optionally filter these tasks with `--filter` to target a specific
 workspace.
 
-## Scenario dependencies
+## Installing packages in sandboxes through CFS
 
-Each scenario has a `Dockerfile` that `script/build-scenario-images.ts` builds
-from the repository root and tags `agent-eval/scenarios/<scenario>:local`. Its
-`install` stage renames the package to `example`, removes the
-`@primer/agent-eval` devDependency, and runs `npm install`. Its `build` stage copies the scenario files and runs the build
-script. The script then builds the agent-eval scenario image on top. The
-scenario config uses the local image, and its `setup` renames the package to
-`example` and removes the devDependency again, because agent-eval copies the
-scenario files over the image.
-
-`script/run-experiment.sh` and `script/run-benchmark.sh` build these images
-before they run trials. To build them yourself:
+Set `AGENT_EVAL_PACKAGE_SOURCE=cfs` when you run `script/run-benchmark.sh` or
+`script/run-experiment.sh` in `run` or `shard` mode. The default is `public`.
 
 ```sh
-node script/build-scenario-images.ts [scenario...]
+AGENT_EVAL_PACKAGE_SOURCE=cfs script/run-benchmark.sh <benchmark-name>
 ```
 
-The script builds 4 scenarios at a time. Set `SCENARIO_BUILD_CONCURRENCY` to
-change this.
+This requires the `gh-cfs` extension. Make sure `gh cfs doctor --auth` passes
+before you start.
 
-| `AGENT_EVAL_PACKAGE_SOURCE` | Installs dependencies from                        |
-| :-------------------------- | :------------------------------------------------ |
-| `public` (default)          | The public npm registry                           |
-| `cfs`                       | GitHub Central Feed Services (CFS) through gh cfs |
+- The script starts a Verdaccio proxy on the host through `gh cfs`. Only this
+  proxy holds the CFS credentials.
+- The script exports the proxy URL as `AGENT_EVAL_NPM_REGISTRY`. Scenarios
+  pass it to their `Dockerfile` as the `NPM_REGISTRY` build arg, which writes
+  it to the `node` user's `~/.npmrc`. Sandboxes never get a token.
+- New scenarios copied from `scenarios/000-nextjs-template` inherit this
+  setup.
+- With the `public` source, an `AGENT_EVAL_NPM_REGISTRY` that you set yourself
+  passes through unchanged.
+- The proxy keeps its config, package cache, and log in `.registry-proxy/<port>/`.
+  Only one proxy can use a port at a time. If a force-killed run leaves
+  `.registry-proxy/ports/<port>.lock`, remove that directory before retrying.
+- Set `REGISTRY_PROXY_PORT` to change the port (default `4873`).
+- The proxy listens on `127.0.0.1` by default, and sandboxes reach it through
+  `host.docker.internal`. On Linux, set `REGISTRY_PROXY_LISTEN_HOST` to the
+  Docker bridge IP (for example `172.17.0.1`); sandboxes then use that IP.
+  Avoid `0.0.0.0` because it exposes the proxy to the network.
 
-With `cfs`, the build script runs `docker build` through `gh cfs`, which needs
-the gh-cfs extension and a `gh cfs login`. If `CFS_TOKEN_FILE` is set, the
-script passes that file as the `cfs_feed_token` build secret instead. Keep token
-files outside the repository; the script fails if one is inside it.
-
-```sh
-AGENT_EVAL_PACKAGE_SOURCE=cfs script/run-experiment.sh <experiment-name>
-```
-
-When you copy a scenario, update the scenario directory in its `Dockerfile` and
-the image name in its config.
+Sandboxes can still reach other registries. This mode does not block that
+egress yet.

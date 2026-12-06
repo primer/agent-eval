@@ -98,17 +98,37 @@ describe('parseScenarioConfig', () => {
     {
       name: 'relative Dockerfile with default context',
       image: {dockerfile: 'Dockerfile'},
-      expected: {type: 'Build', dockerfile: '/scenarios/example/Dockerfile', context: '/scenarios/example'},
+      expected: {type: 'Build', dockerfile: '/scenarios/example/Dockerfile', context: '/scenarios/example', args: {}},
     },
     {
       name: 'relative Dockerfile with explicit context',
       image: {dockerfile: 'Dockerfile', context: 'workspace'},
-      expected: {type: 'Build', dockerfile: '/scenarios/example/Dockerfile', context: '/scenarios/example/workspace'},
+      expected: {
+        type: 'Build',
+        dockerfile: '/scenarios/example/Dockerfile',
+        context: '/scenarios/example/workspace',
+        args: {},
+      },
     },
     {
       name: 'absolute Dockerfile and context',
       image: {dockerfile: '/scenarios/example/Dockerfile', context: '/scenarios/example/workspace'},
-      expected: {type: 'Build', dockerfile: '/scenarios/example/Dockerfile', context: '/scenarios/example/workspace'},
+      expected: {
+        type: 'Build',
+        dockerfile: '/scenarios/example/Dockerfile',
+        context: '/scenarios/example/workspace',
+        args: {},
+      },
+    },
+    {
+      name: 'Dockerfile with build args',
+      image: {dockerfile: 'Dockerfile', args: {NPM_REGISTRY: 'http://localhost:4873/', UNSET: undefined}},
+      expected: {
+        type: 'Build',
+        dockerfile: '/scenarios/example/Dockerfile',
+        context: '/scenarios/example',
+        args: {NPM_REGISTRY: 'http://localhost:4873/'},
+      },
     },
   ])('resolves a $name after defineConfig', ({image, expected}) => {
     const host = VirtualHost.create({

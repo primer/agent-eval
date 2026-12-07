@@ -5,9 +5,10 @@ guides to migrate and verify your usage.
 
 ## Guides
 
-| Version introduced | Entrypoint           | export(s)                          | description                                                                       |
-| :----------------- | :------------------- | :--------------------------------- | :-------------------------------------------------------------------------------- |
-| 0.13.0             | `@primer/agent-eval` | `getExperiment`, `listExperiments` | [Supply a benchmarks directory when loading experiments](experiment-discovery.md) |
+| Version introduced | Entrypoint                                                 | export(s)                          | description                                                                       |
+| :----------------- | :--------------------------------------------------------- | :--------------------------------- | :-------------------------------------------------------------------------------- |
+| 0.21.0             | `@primer/agent-eval/scenario`, `agent-eval --docker-image` | `defineConfig` (`image`)           | [Provide a supported Node.js in custom images](custom-image-node.md)              |
+| 0.13.0             | `@primer/agent-eval`                                       | `getExperiment`, `listExperiments` | [Supply a benchmarks directory when loading experiments](experiment-discovery.md) |
 
 This index is not a complete history of breaking changes before this section
 was introduced. Consult the package changelog for releases not covered here.

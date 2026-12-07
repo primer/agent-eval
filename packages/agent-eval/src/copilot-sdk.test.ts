@@ -73,7 +73,7 @@ test.each([
     model,
   })
   expect(runCommand).toHaveBeenCalledExactlyOnceWith(
-    '/opt/agent-eval/node/bin/node',
+    'node',
     ['/opt/agent-eval/sdk-runner/run.cjs', '/opt/agent-eval/sdk-runner/config.json'],
     {
       user: NODE_USER,

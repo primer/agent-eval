@@ -1,5 +1,17 @@
 # @primer/agent-eval
 
+## 0.21.0
+
+### Minor Changes
+
+- 9865a2e: Reduce sandbox image size by running the `copilot-sdk` runner with the scenario image's Node.js. Custom images used with this runner must provide Node.js `^20.19.0 || >=22.12.0`. See the [migration guide](https://github.com/primer/agent-eval/blob/%40primer/agent-eval%400.21.0/packages/agent-eval/docs/migrations/custom-image-node.md).
+- 42d2e98: Share sandbox layers across scenarios to reduce Docker disk usage. Default and image reference scenarios build on a shared sandbox base, and custom Dockerfiles can build `FROM ${AGENT_EVAL_BASE_IMAGE}` to share it too. Dockerfiles that use another base continue to work. See the [migration guide](https://github.com/primer/agent-eval/blob/%40primer/agent-eval%400.21.0/packages/agent-eval/docs/migrations/shared-sandbox-base.md).
+
+### Patch Changes
+
+- c16bc25: Remove each scenario's images after its last trial finishes so that evaluation runs no longer fill the disk as they progress through scenarios. Runs that share a Docker daemon keep each other's images.
+- 028b8d6: Report failed scenario and sandbox image builds when they happen instead of failing later with a missing image error.
+
 ## 0.20.0
 
 ### Minor Changes

@@ -1,11 +1,13 @@
+import {randomBytes} from 'node:crypto'
 import Queue from 'p-queue'
 import type {CopilotRunner} from './copilot-runner'
+import type {ImageBuild} from './docker'
 import {DefaultHost, type Host} from './host'
-import {debug, error as logError} from './logger'
+import {debug, error as logError, info, warn} from './logger'
 import type {Trial} from './trial/trial'
 import type {RunTrialResult} from './trial/run'
 import {runTrial} from './trial/run'
-import {buildScenarioImage} from './scenario/scenario'
+import {buildScenarioImage, removeScenarioImage, type Scenario} from './scenario/scenario'
 import {selectShard, type Shard} from './shard'
 
 /**
@@ -109,37 +111,96 @@ async function runPlan<T extends Trial>({
   const containerQueue = new Queue({
     concurrency: containerConcurrency,
   })
+  // Image tags are owned by this run so that other runs on the same Docker
+  // daemon keep their images when this run removes its own
+  const run = randomBytes(4).toString('hex')
+  const scenarioImages = createScenarioImageTracker(plan.trials)
 
   const results = await Promise.all(
-    plan.trials.map(trial => {
-      return retry(() => {
-        return containerQueue.add(async () => {
-          const dockerImage = await buildScenarioImage({
-            host,
-            scenario: trial.scenario,
+    plan.trials.map(async trial => {
+      try {
+        return await retry(() => {
+          return containerQueue.add(async () => {
+            const dockerImage = await buildScenarioImage({
+              host,
+              scenario: trial.scenario,
+              run,
+            })
+            scenarioImages.set(trial.scenario, dockerImage)
+            await using sandbox = await host.createSandbox({
+              dockerImage,
+            })
+            const result = await runTrial({
+              artifactsDirectory,
+              copilotQueue,
+              copilotToken,
+              host,
+              sandbox,
+              trial,
+            })
+            return {
+              trial,
+              result,
+            }
           })
-          await using sandbox = await host.createSandbox({
-            dockerImage,
-          })
-          const result = await runTrial({
-            artifactsDirectory,
-            copilotQueue,
-            copilotToken,
-            host,
-            sandbox,
-            trial,
-          })
-          return {
-            trial,
-            result,
-          }
         })
-      })
+      } finally {
+        await scenarioImages.release(trial.scenario)
+      }
     }),
   )
 
   return {
     results,
+  }
+}
+
+/**
+ * Tracks the trials left for each scenario so that its images are removed
+ * once its last trial settles. Scenarios from different directories can share
+ * an ID, so every image built for an ID is removed with it.
+ */
+function createScenarioImageTracker(trials: ReadonlyArray<Pick<Trial, 'scenario'>>) {
+  const remaining = new Map<string, number>()
+  const images = new Map<string, Map<string, ImageBuild>>()
+
+  for (const trial of trials) {
+    remaining.set(trial.scenario.id, (remaining.get(trial.scenario.id) ?? 0) + 1)
+  }
+
+  return {
+    set(scenario: Scenario, image: ImageBuild) {
+      let scenarioImages = images.get(scenario.id)
+      if (!scenarioImages) {
+        scenarioImages = new Map()
+        images.set(scenario.id, scenarioImages)
+      }
+      scenarioImages.set(image.tagName, image)
+    },
+    async release(scenario: Scenario) {
+      const count = (remaining.get(scenario.id) ?? 1) - 1
+      remaining.set(scenario.id, count)
+      if (count > 0) {
+        return
+      }
+
+      const scenarioImages = images.get(scenario.id)
+      if (!scenarioImages) {
+        return
+      }
+
+      images.delete(scenario.id)
+
+      for (const image of scenarioImages.values()) {
+        info('Removing image: %s', image.tagName)
+
+        try {
+          await removeScenarioImage(image)
+        } catch (error) {
+          warn({err: error}, 'Failed to remove image: %s', image.tagName)
+        }
+      }
+    },
   }
 }
 

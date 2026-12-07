@@ -7,7 +7,8 @@ import {DefaultHost, type Host} from '../host'
 import {info} from '../logger'
 import {TreatmentSetupSchema, type TreatmentSetup} from '../treatment'
 import {DEFAULT_DOCKER_IMAGE, NODE_USER} from '../sandbox/constants'
-import {buildImage, getImageReference, type ImageBuild} from '../docker'
+import {buildImage, getImageReference, removeImage, type ImageBuild} from '../docker'
+import {removeSandboxImageBuild} from '../sandbox/images/sandbox'
 import {parsePackageManager} from './package-manager'
 
 const PackageJsonSchema = z.object({
@@ -99,6 +100,12 @@ function getScenarioIgnoreFiles(scenario: Scenario): Array<{filepath: string; re
 type BuildScenarioImageOptions = {
   host?: Host
   scenario: Scenario
+  /**
+   * Identifies the run that owns the image. Each run gets its own tags so that
+   * removing a run's images does not affect other runs using the same Docker
+   * daemon.
+   */
+  run?: string
 }
 
 const DEFAULT_DOCKERFILE = `FROM ${DEFAULT_DOCKER_IMAGE}
@@ -131,10 +138,16 @@ async function getDockerfileContents(host: Host, scenario: Scenario): Promise<st
   return await host.fs.promises.readFile(scenario.image.dockerfile, 'utf8')
 }
 
-const pendingScenarioBuilds = new WeakMap<Scenario, Promise<ImageBuild>>()
+const pendingScenarioBuilds = new WeakMap<Scenario, Map<string | undefined, Promise<ImageBuild>>>()
 
-async function buildScenarioImage({host = DefaultHost, scenario}: BuildScenarioImageOptions): Promise<ImageBuild> {
-  const pendingScenarioBuild = pendingScenarioBuilds.get(scenario)
+async function buildScenarioImage({host = DefaultHost, scenario, run}: BuildScenarioImageOptions): Promise<ImageBuild> {
+  let pendingRunBuilds = pendingScenarioBuilds.get(scenario)
+  if (!pendingRunBuilds) {
+    pendingRunBuilds = new Map()
+    pendingScenarioBuilds.set(scenario, pendingRunBuilds)
+  }
+
+  const pendingScenarioBuild = pendingRunBuilds.get(run)
   if (pendingScenarioBuild) {
     return pendingScenarioBuild
   }
@@ -149,6 +162,7 @@ async function buildScenarioImage({host = DefaultHost, scenario}: BuildScenarioI
       dockerfile: dockerfileContents,
       context: path.resolve(contextDirectory),
       buildargs,
+      owner: run,
     })
 
     info('Building image: %s', imageTag)
@@ -191,11 +205,22 @@ async function buildScenarioImage({host = DefaultHost, scenario}: BuildScenarioI
   }
   const promise = build()
 
-  pendingScenarioBuilds.set(scenario, promise)
+  pendingRunBuilds.set(run, promise)
 
   return promise.finally(() => {
-    pendingScenarioBuilds.delete(scenario)
+    pendingRunBuilds.delete(run)
   })
+}
+
+/**
+ * Removes a scenario image and the sandbox image built from it. Remove the
+ * sandbox image first since it depends on the scenario image.
+ */
+async function removeScenarioImage(image: ImageBuild): Promise<void> {
+  await removeSandboxImageBuild({
+    baseImage: image.tagName,
+  })
+  await removeImage(image)
 }
 
 const defaultScenarioSetup: TreatmentSetup = async ({sandbox}) => {
@@ -227,5 +252,5 @@ const defaultScenarioSetup: TreatmentSetup = async ({sandbox}) => {
   }
 }
 
-export {ScenarioSchema, getScenarioIgnoreFiles, buildScenarioImage, defaultScenarioSetup}
+export {ScenarioSchema, getScenarioIgnoreFiles, buildScenarioImage, removeScenarioImage, defaultScenarioSetup}
 export type {Scenario}

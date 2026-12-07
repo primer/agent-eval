@@ -161,9 +161,11 @@ running setup callbacks or an agent:
 npx agent-eval scenario image build 001-labels
 ```
 
-Evaluation runs build the image automatically. Use
-`npx agent-eval scenario image clean 001-labels` to remove local images for that
-scenario. See [CLI image commands](cli.md#scenario-images) for directory options
+Evaluation runs build the image automatically under run-specific tags and
+remove the scenario and sandbox images after the scenario's last trial
+finishes. Images from manual builds and other runs are kept. Use
+`npx agent-eval scenario image clean 001-labels` to remove other local images
+for that scenario. See [CLI image commands](cli.md#scenario-images) for directory options
 and the broader cleanup scope when the name is omitted.
 
 The [getting started](getting-started.md) example uses `scenario.test.ts` and

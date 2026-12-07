@@ -121,11 +121,19 @@ function getImageTag({dockerfile, context, buildargs, files}: GetImageTagOptions
 
 type GetImageReferenceOptions = GetImageTagOptions & {
   name: string
+  /**
+   * Prefixes the tag so that each owner has its own tag for the same image
+   * contents. Removing one owner's tag leaves the image for other owners.
+   */
+  owner?: string
 }
 
-function getImageReference({name, ...rest}: GetImageReferenceOptions) {
+function getImageReference({name, owner, ...rest}: GetImageReferenceOptions) {
   const tag = getImageTag(rest)
-  return `${name}:${tag}`
+  if (owner === undefined) {
+    return `${name}:${tag}`
+  }
+  return `${name}:${owner}-${tag}`
 }
 
 const activeContainers = new Set<RunningContainer>()
@@ -196,6 +204,16 @@ async function removeContainer(container: RunningContainer) {
   pendingRemovals.set(container, promise)
 
   return promise
+}
+
+async function removeImage(image: ImageBuild): Promise<void> {
+  try {
+    await docker.getImage(image.tagName).remove()
+  } catch (error) {
+    if (!isDockerNotFoundError(error)) {
+      throw error
+    }
+  }
 }
 
 function isDockerNotFoundError(error: unknown): boolean {
@@ -330,5 +348,14 @@ async function exec({container, ...rest}: ExecOptions): Promise<CommandResult> {
   })
 }
 
-export {createContainer, removeContainer, buildImage, buildImageFromDockerfile, exec, getImageTag, getImageReference}
+export {
+  createContainer,
+  removeContainer,
+  buildImage,
+  buildImageFromDockerfile,
+  removeImage,
+  exec,
+  getImageTag,
+  getImageReference,
+}
 export type {ImageBuild, RunningContainer}

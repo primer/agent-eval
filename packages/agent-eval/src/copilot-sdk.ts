@@ -87,17 +87,13 @@ async function runCopilotSdk({
       timeoutMs: 60 * 60 * 1000,
     }),
   )
-  const output = await sandbox.runCommand(
-    '/opt/agent-eval/node/bin/node',
-    [COPILOT_SDK_RUNNER_PATH, COPILOT_SDK_RUNNER_CONFIG_PATH],
-    {
-      user: NODE_USER,
-      env: {
-        COPILOT_GITHUB_TOKEN: copilotToken,
-        ...getCopilotTelemetryEnv(),
-      },
+  const output = await sandbox.runCommand('node', [COPILOT_SDK_RUNNER_PATH, COPILOT_SDK_RUNNER_CONFIG_PATH], {
+    user: NODE_USER,
+    env: {
+      COPILOT_GITHUB_TOKEN: copilotToken,
+      ...getCopilotTelemetryEnv(),
     },
-  )
+  })
 
   return output.stdout.split('\n').flatMap(line => {
     const trimmed = line.trim()

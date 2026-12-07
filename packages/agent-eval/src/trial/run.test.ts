@@ -7,6 +7,10 @@ import {ControlTreatment} from '../treatment'
 import {runTrial} from './run'
 import type {Trial} from './trial'
 
+function isCopilotSdkRunner(command: string, args: ReadonlyArray<string> = []): boolean {
+  return command === 'node' && args[0] === '/opt/agent-eval/sdk-runner/run.cjs'
+}
+
 async function createLifecycleFixture(runner: Trial['runner'] = 'copilot-sdk') {
   const host = VirtualHost.create({
     '/home/sandbox/workspace/package.json': '{}',
@@ -33,7 +37,7 @@ async function createLifecycleFixture(runner: Trial['runner'] = 'copilot-sdk') {
     if (args.includes('--usage-output-file')) {
       await sandbox.writeFile(args[args.indexOf('--usage-output-file') + 1], '{"modelMetrics":{}}')
     }
-    if (command === '/opt/agent-eval/node/bin/node' || args.includes('--usage-output-file')) {
+    if (isCopilotSdkRunner(command, args) || args.includes('--usage-output-file')) {
       return {
         exitCode: 0,
         stderr: '',
@@ -166,8 +170,8 @@ test('activates the bundled browser only after the task finishes', async () => {
   await runTrial({...fixture, sandbox})
 
   const calls = fixture.runCommand.mock.calls
-  const taskIndex = calls.findIndex(([command]) => {
-    return command === '/opt/agent-eval/node/bin/node'
+  const taskIndex = calls.findIndex(([command, args]) => {
+    return isCopilotSdkRunner(command, args)
   })
   const skillIndex = calls.findIndex(([command]) => {
     return command === 'cp'
@@ -317,8 +321,8 @@ test('runTrial admits task commands through the shared concurrency limit', async
     await expect(firstSettled).resolves.toMatchObject([{status: 'fulfilled'}])
     await expect(secondSettled).resolves.toMatchObject([{status: 'fulfilled'}])
     expect(
-      second.runCommand.mock.calls.some(([name]) => {
-        return name === '/opt/agent-eval/node/bin/node'
+      second.runCommand.mock.calls.some(([name, args]) => {
+        return isCopilotSdkRunner(name, args)
       }),
     ).toBe(true)
   } finally {
@@ -383,13 +387,11 @@ test.each(['copilot-cli', 'copilot-sdk'] as const)(
     vi.spyOn(sandbox, 'runCommand').mockImplementation(async (command, args = []) => {
       if (
         (command === '/opt/agent-eval/copilot/bin/copilot' && args.includes(trial.scenario.prompt)) ||
-        (command === '/opt/agent-eval/node/bin/node' && args[0] === '/opt/agent-eval/sdk-runner/run.cjs')
+        isCopilotSdkRunner(command, args)
       ) {
         taskCalls++
         expect(copilotQueue.pending).toBe(1)
-        expect(command).toBe(
-          runner === 'copilot-sdk' ? '/opt/agent-eval/node/bin/node' : '/opt/agent-eval/copilot/bin/copilot',
-        )
+        expect(command).toBe(runner === 'copilot-sdk' ? 'node' : '/opt/agent-eval/copilot/bin/copilot')
         if (runner === 'copilot-sdk') {
           expect(JSON.parse(await sandbox.readFile(args[1]))).toMatchObject({
             model: trial.model.name,
@@ -409,7 +411,7 @@ test.each(['copilot-cli', 'copilot-sdk'] as const)(
         exitCode: 0,
         stderr: '',
         stdout:
-          command === '/opt/agent-eval/copilot/bin/copilot' || command === '/opt/agent-eval/node/bin/node'
+          command === '/opt/agent-eval/copilot/bin/copilot' || isCopilotSdkRunner(command, args)
             ? JSON.stringify({
                 type: 'result',
                 timestamp: '2026-09-15T00:00:00.000Z',
@@ -456,7 +458,7 @@ test.each(['copilot-cli', 'copilot-sdk'] as const)(
     await using sandbox: Sandbox = await VirtualSandbox.create({host})
     const traces = new Map<string, string>()
     vi.spyOn(sandbox, 'runCommand').mockImplementation(async (command, args = [], options) => {
-      if (command === '/opt/agent-eval/copilot/bin/copilot' || command === '/opt/agent-eval/node/bin/node') {
+      if (command === '/opt/agent-eval/copilot/bin/copilot' || isCopilotSdkRunner(command, args)) {
         const env = options?.env ?? {}
         expect(env).toMatchObject({
           COPILOT_OTEL_ENABLED: 'true',

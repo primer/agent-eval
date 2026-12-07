@@ -19,12 +19,9 @@ RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends curl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-RUN mkdir -p /opt/agent-eval/node/bin \
-    && cp /usr/local/bin/node /opt/agent-eval/node/bin/node
-
-RUN curl -fsSL https://mise.run -o /opt/agent-eval/install-mise.sh \
-    && MISE_VERSION=v2026.12.3 MISE_INSTALL_PATH=/usr/local/bin/mise sh /opt/agent-eval/install-mise.sh \
-    && rm /opt/agent-eval/install-mise.sh
+RUN curl -fsSL https://mise.run -o /tmp/install-mise.sh \
+    && MISE_VERSION=v2026.12.3 MISE_INSTALL_PATH=/usr/local/bin/mise sh /tmp/install-mise.sh \
+    && rm /tmp/install-mise.sh
 
 # Copilot CLI setup
 ARG COPILOT_CLI_VERSION

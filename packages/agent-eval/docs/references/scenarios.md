@@ -131,7 +131,9 @@ An explicit `setup` also replaces default setup when `image` is omitted.
 
 The sandbox adds Copilot tools to the resulting image and currently requires
 a Debian-compatible base with `apt-get`, npm, and a `node` user and group with
-UID/GID `1000`. Use a Debian-based official Node.js image, not Alpine.
+UID/GID `1000`. Use a Debian-based official Node.js image, not Alpine. The
+`copilot-sdk` runner uses the image's `node`, which must be Node.js
+`^20.19.0 || >=22.12.0`.
 
 ## Keep grading private
 

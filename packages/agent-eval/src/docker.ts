@@ -14,20 +14,38 @@ type ImageBuild = {
   readonly [IMAGE_BUILD]?: true
 }
 
+type BuildProgressEvent = {
+  stream?: string
+  error?: string
+  errorDetail?: {
+    message?: string
+  }
+}
+
 async function buildImage(context: NodeJS.ReadableStream, options: ImageBuildOptions): Promise<ImageBuild> {
   const stream = await docker.buildImage(context, options)
 
   await new Promise<void>((resolve, reject) => {
+    // Docker reports failed build steps as progress events, not stream errors
+    let buildError: string | undefined
+
     docker.modem.followProgress(
       stream,
       error => {
         if (error) {
           reject(error)
+        } else if (buildError !== undefined) {
+          reject(new Error(`Failed to build image ${options.t}: ${buildError}`))
         } else {
           resolve()
         }
       },
-      event => {
+      (event: BuildProgressEvent) => {
+        const errorMessage = event.errorDetail?.message ?? event.error
+        if (errorMessage !== undefined && buildError === undefined) {
+          buildError = errorMessage
+        }
+
         if (event.stream) {
           // Trim trailing newlines
           const message = event.stream.replace(/[\r\n]+$/, '')

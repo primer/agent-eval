@@ -5,6 +5,7 @@ import type {Route} from 'next'
 import {useId} from 'react'
 import type {ExperimentResults, TreatmentResult} from '../../experiment-results'
 import {Link} from '../../components/Link'
+import {getExperimentRunHref} from '../../run-routes'
 import {getScenarioAnchor} from '../../scenario-anchor'
 
 type ExperimentSummary = {
@@ -139,7 +140,7 @@ export function ExperimentsOverview({experiments}: {experiments: Array<Experimen
             {experiment.date ? (
               <p>
                 Latest run:{' '}
-                <Link href={`/experiments/${experiment.id}/runs/${experiment.date}` as Route}>
+                <Link href={getExperimentRunHref(experiment.id, experiment.date)}>
                   <time dateTime={experiment.date}>{experiment.date}</time>
                 </Link>
                 . <Link href={`/experiments/${experiment.id}`}>View detailed results and run history</Link>
@@ -176,7 +177,7 @@ export function LatestExperimentResults({id, results}: {id: string; results: Exp
       </h2>
       <p>
         Run:{' '}
-        <Link href={`/experiments/${id}/runs/${results.date}` as Route}>
+        <Link href={getExperimentRunHref(id, results.date)}>
           <time dateTime={results.date}>{results.date}</time>
         </Link>
       </p>
@@ -240,7 +241,7 @@ function ScenarioResults({
             <p>
               <Link
                 href={
-                  `/experiments/${id}/runs/${date}${getScenarioAnchor(scenario.id, capability?.id).fragment}` as Route
+                  `${getExperimentRunHref(id, date)}${getScenarioAnchor(scenario.id, capability?.id).fragment}` as Route
                 }
               >
                 View output for {label}

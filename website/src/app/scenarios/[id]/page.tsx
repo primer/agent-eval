@@ -1,4 +1,5 @@
 import type {Metadata} from 'next'
+import {list as listBenchmarks} from '../../../benchmarks'
 import {listForScenario} from '../../../experiments'
 import {get, list} from '../../../scenarios'
 import {Page} from './components/Page'
@@ -12,8 +13,15 @@ type ScenarioPageProps = {
 export default async function ScenarioPage(props: ScenarioPageProps) {
   const params = await props.params
   const id = params.id
-  const [scenario, experiments] = await Promise.all([get(id), listForScenario(id)])
-  return <Page scenario={scenario} experiments={experiments} />
+  const [scenario, experiments, benchmarks] = await Promise.all([get(id), listForScenario(id), listBenchmarks()])
+  const scenarioBenchmarks = benchmarks.filter(benchmark => {
+    return benchmark.capabilities.some(capability => {
+      return capability.scenarios.some(scenario => {
+        return scenario.id === id
+      })
+    })
+  })
+  return <Page scenario={scenario} experiments={experiments} benchmarks={scenarioBenchmarks} />
 }
 
 export async function generateMetadata(props: ScenarioPageProps): Promise<Metadata> {

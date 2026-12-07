@@ -1,11 +1,11 @@
-import {BenchmarksTable} from '../components/ResourceTables'
+import {BenchmarksPage} from './components/BenchmarksPage'
 import {list as listBenchmarks} from '../../benchmarks'
 
 export const metadata = {
   title: 'Benchmarks',
 }
 
-export default async function BenchmarksPage() {
+export default async function Page() {
   const benchmarks = await listBenchmarks()
-  return <BenchmarksTable benchmarks={benchmarks} headingLevel="h1" standalone />
+  return <BenchmarksPage benchmarks={benchmarks} />
 }

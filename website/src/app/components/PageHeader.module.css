@@ -1,7 +1,13 @@
-.brandLink {
+.brandLink,
+.brandLink:hover {
   color: var(--fgColor-default);
+  text-decoration: none;
+}
+
+.brandLink:hover .brandName {
+  text-decoration: underline;
 }
 
 .navigation {
-  box-shadow: none;
+  box-shadow: inset 0 calc(-1 * var(--borderWidth-thin)) 0 var(--borderColor-default);
 }

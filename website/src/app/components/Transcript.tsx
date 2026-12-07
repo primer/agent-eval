@@ -2,6 +2,7 @@
 
 import {
   ChevronRightIcon,
+  CommentDiscussionIcon,
   CommentIcon,
   FileDirectoryIcon,
   PersonIcon,
@@ -10,6 +11,7 @@ import {
   ViewFilesIcon,
 } from '@primer/octicons-react'
 import {Details, Stack, Text} from '@primer/react'
+import {Blankslate} from '@primer/react/experimental'
 import {useId} from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -71,7 +73,15 @@ function getToolIcon(name: string) {
 
 export function Transcript({entries}: {entries: Array<TranscriptEntry>}) {
   if (entries.length === 0) {
-    return <p>No transcript messages were recorded.</p>
+    return (
+      <Blankslate border>
+        <Blankslate.Visual>
+          <CommentDiscussionIcon size="medium" />
+        </Blankslate.Visual>
+        <Blankslate.Heading as="h3">No transcript</Blankslate.Heading>
+        <Blankslate.Description>No transcript messages were recorded for this trial.</Blankslate.Description>
+      </Blankslate>
+    )
   }
 
   return (

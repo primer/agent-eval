@@ -3,7 +3,7 @@ import {getFilePreviewKey} from '../../file-preview-key'
 import type {FilePreviewReference} from '../../file-preview'
 import type {RunDetails} from '../../run-details'
 import type {WorkspaceEntry} from '../../workspace-files'
-import {RunDetailsView, type RunDetailsViewProps} from './RunDetailsView'
+import {RunDetailsView, type PreparedRunDetails, type RunDetailsViewProps} from './RunDetailsView'
 
 function renderEntry(entry: WorkspaceEntry, previewBase: string): WorkspaceEntry<FilePreviewReference> {
   if (entry.type === 'directory') {
@@ -25,7 +25,7 @@ function renderEntry(entry: WorkspaceEntry, previewBase: string): WorkspaceEntry
 
 type Props = Omit<RunDetailsViewProps, 'run'> & {run: RunDetails}
 
-export function RunDetailsPage({resource, run}: Props) {
+export function prepareRunDetails({resource, run}: Props): PreparedRunDetails {
   const results = run.results.map(result => {
     const workspace = result.workspace
     const segments = [resource.id, run.date, result.id].map(segment => {
@@ -46,5 +46,21 @@ export function RunDetailsPage({resource, run}: Props) {
     }
   })
 
-  return <RunDetailsView resource={resource} run={{...run, results}} />
+  return {
+    ...run,
+    results,
+  }
+}
+
+export function RunDetailsPage({resource, breadcrumbs, run}: Props) {
+  return (
+    <RunDetailsView
+      resource={resource}
+      breadcrumbs={breadcrumbs}
+      run={prepareRunDetails({
+        resource,
+        run,
+      })}
+    />
+  )
 }

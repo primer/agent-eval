@@ -15,8 +15,9 @@ export function PageHeader() {
         <Link className={`${styles.brandLink} flex gap-x-3 items-center px-6`} href="/">
           <MarkGithubIcon size={32} />
           <span>
-            primer<span className="px-2 text-body-small">/</span>
-            <span className="font-semibold">agent-eval</span>
+            <span className={styles.brandName}>primer</span>
+            <span className="px-2 text-body-small">/</span>
+            <span className={`${styles.brandName} font-semibold`}>agent-eval</span>
           </span>
         </Link>
         <UnderlineNav aria-label="Agent eval" className={`${styles.navigation} grow shrink basis-full`}>
@@ -43,6 +44,9 @@ export function PageHeader() {
             aria-current={pathname.startsWith('/scenarios') ? 'page' : undefined}
           >
             Scenarios
+          </UnderlineNav.Item>
+          <UnderlineNav.Item as={Link} href="/runs" aria-current={pathname.startsWith('/runs') ? 'page' : undefined}>
+            Runs
           </UnderlineNav.Item>
         </UnderlineNav>
       </header>

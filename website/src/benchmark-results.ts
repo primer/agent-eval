@@ -4,11 +4,6 @@ import type {BenchmarkOutput, BenchmarkTrialOutput, CheckSummary} from '@primer/
 import {readBenchmarkOutput} from './result-files'
 import {formatChecks, sortTrialGroups, summarizeTrials} from './check-results'
 
-const {getCheckValue} = await import(
-  /* turbopackIgnore: true */
-  '@primer/agent-eval'
-)
-
 const BENCHMARK_RESULTS_DIR = path.resolve(process.cwd(), '..', 'results', 'benchmarks')
 
 export type BenchmarkComparison = {
@@ -50,7 +45,6 @@ export type BenchmarkTrendMetricDefinition = {
   label: string
   unit?: string
   percentage?: boolean
-  scenarioId?: string
 }
 
 export type BenchmarkTrendMetric = {
@@ -65,7 +59,6 @@ export type BenchmarkTrendPoint = {
   id: string
   date: string
   capabilityId: string | null
-  scenarioId: string | null
   model: string
   reasoningEffort: string
   metrics: Record<BenchmarkTrendMetricId, BenchmarkTrendMetric>
@@ -272,27 +265,66 @@ function createTrendMetric(
   return {value, raw, change: getPercentDelta(controlValue, value), controlValue, controlRaw}
 }
 
-function getCheckMetricId(key: string, check: CheckSummary): string {
-  return JSON.stringify(['check', key, check.type, check.unit ?? null, check.direction ?? null])
+type CheckRollup = Pick<CheckSummary, 'type' | 'unit' | 'direction' | 'sum' | 'count' | 'skipped' | 'errors'> & {
+  expected: number
 }
 
-function formatCheckValue(check: CheckSummary | undefined, expected: number): string {
-  const value = getCheckValue(check)
+function getCheckGroupKey(check: CheckSummary): string {
+  return JSON.stringify(['checks', check.type, check.unit ?? null, check.direction ?? null])
+}
+
+// Pools check results by type, unit, and direction, matching the run summary rollup.
+function rollupChecks({
+  checks,
+  scenarioRuns,
+}: {
+  checks: Map<string, CheckSummary>
+  scenarioRuns: Map<string, number>
+}): Map<string, CheckRollup> {
+  const rollups = new Map<string, CheckRollup>()
+  for (const check of checks.values()) {
+    const key = getCheckGroupKey(check)
+    const rollup = rollups.get(key) ?? {
+      type: check.type,
+      unit: check.unit,
+      direction: check.direction,
+      sum: 0,
+      count: 0,
+      skipped: 0,
+      errors: 0,
+      expected: 0,
+    }
+    rollup.sum += check.sum
+    rollup.count += check.count
+    rollup.skipped += check.skipped
+    rollup.errors += check.errors
+    rollup.expected += scenarioRuns.get(check.scenarioId) ?? 0
+    rollups.set(key, rollup)
+  }
+  return rollups
+}
+
+function getRollupValue(rollup: CheckRollup | undefined): number | null {
+  return rollup && rollup.count > 0 ? rollup.sum / rollup.count : null
+}
+
+function formatRollupValue(rollup: CheckRollup | undefined): string {
+  const value = getRollupValue(rollup)
   let formatted =
     value === null
       ? 'N/A'
-      : check?.type === 'outcomes'
+      : rollup?.type === 'outcomes'
         ? `${value.toFixed(1)}%`
-        : `${value}${check?.unit ? ` ${check.unit}` : ''}`
+        : `${value}${rollup?.unit ? ` ${rollup.unit}` : ''}`
   const notes: Array<string> = []
-  if ((check?.count ?? 0) !== expected) {
-    notes.push(`${check?.count ?? 0}/${expected} check results with values`)
+  if (rollup && rollup.count !== rollup.expected) {
+    notes.push(`${rollup.count}/${rollup.expected} check results with values`)
   }
-  if (check && check.skipped > 0) {
-    notes.push(`${check.skipped} skipped`)
+  if (rollup && rollup.skipped > 0) {
+    notes.push(`${rollup.skipped} skipped`)
   }
-  if (check && check.errors > 0) {
-    notes.push(`${check.errors} errors`)
+  if (rollup && rollup.errors > 0) {
+    notes.push(`${rollup.errors} ${rollup.errors === 1 ? 'error' : 'errors'}`)
   }
   if (notes.length > 0) {
     formatted += ` [${notes.join('; ')}]`
@@ -305,15 +337,12 @@ function createTrendPoint(
   trials: Array<BenchmarkTrialOutput>,
   output: BenchmarkOutput,
   capabilityId: string | null,
-  scenarioId: string | null,
   definitions: Map<string, BenchmarkTrendMetricDefinition>,
 ): BenchmarkTrendPoint {
   const {model} = trials[0]
   const {control, benchmark} = getSummaries(trials, output)
   const metrics: BenchmarkTrendPoint['metrics'] = {}
   for (const [id, key, scale, format] of [
-    ['outputTokens', 'outputTokens', 1, formatNumber],
-    ['premiumRequests', 'premiumRequests', 1, formatNumber],
     ['aiCredits', 'aiCredits', 1, formatCredits],
     ['sessionTime', 'sessionDurationMs', 1000, formatDuration],
     ['apiTime', 'totalApiDurationMs', 1000, formatDuration],
@@ -329,33 +358,29 @@ function createTrendPoint(
   }
   // Validate matching check types, units, and directions before comparing them.
   formatChecks(benchmark, control)
-  for (const [key, check] of new Map([...control.checks, ...benchmark.checks])) {
-    const id = getCheckMetricId(key, check)
+  const benchmarkChecks = rollupChecks(benchmark)
+  const controlChecks = rollupChecks(control)
+  for (const [id, rollup] of new Map([...controlChecks, ...benchmarkChecks])) {
     definitions.set(id, {
       id,
       label:
-        [check.scenarioId, check.name, check.id]
-          .filter(part => {
-            return part !== undefined
-          })
-          .join(' / ') +
-        (check.type === 'measurements' ? ` (${check.unit ?? 'unitless'}, ${check.direction ?? 'no direction'})` : ''),
-      unit: check.type === 'outcomes' ? '%' : check.unit,
-      percentage: check.type === 'outcomes',
-      scenarioId: check.scenarioId,
+        rollup.type === 'outcomes'
+          ? 'Checks'
+          : `Checks (${rollup.unit ?? 'unitless'}, ${rollup.direction ?? 'no direction'})`,
+      unit: rollup.type === 'outcomes' ? '%' : rollup.unit,
+      percentage: rollup.type === 'outcomes',
     })
     metrics[id] = createTrendMetric(
-      getCheckValue(benchmark.checks.get(key)),
-      formatCheckValue(benchmark.checks.get(key), benchmark.scenarioRuns.get(check.scenarioId) ?? 0),
-      getCheckValue(control.checks.get(key)),
-      formatCheckValue(control.checks.get(key), control.scenarioRuns.get(check.scenarioId) ?? 0),
+      getRollupValue(benchmarkChecks.get(id)),
+      formatRollupValue(benchmarkChecks.get(id)),
+      getRollupValue(controlChecks.get(id)),
+      formatRollupValue(controlChecks.get(id)),
     )
   }
   return {
-    id: JSON.stringify([date, capabilityId, scenarioId, model.name, model.reasoningEffort]),
+    id: JSON.stringify([date, capabilityId, model.name, model.reasoningEffort]),
     date,
     capabilityId,
-    scenarioId,
     model: model.name,
     reasoningEffort: model.reasoningEffort,
     metrics,
@@ -374,8 +399,6 @@ export function getBenchmarkOverviewData(runs: Array<BenchmarkRun>): BenchmarkOv
   }
   const definitions = new Map<string, BenchmarkTrendMetricDefinition>(
     [
-      {id: 'outputTokens', label: 'Output tokens'},
-      {id: 'premiumRequests', label: 'Premium requests'},
       {id: 'aiCredits', label: 'AI credits'},
       {id: 'sessionTime', label: 'Session time', unit: 's'},
       {id: 'apiTime', label: 'API time', unit: 's'},
@@ -392,21 +415,8 @@ export function getBenchmarkOverviewData(runs: Array<BenchmarkRun>): BenchmarkOv
           : trials.filter(trial => {
               return trial.capabilityId === capabilityId
             })
-      const scenarioIds = new Set(
-        capabilityTrials.map(trial => {
-          return trial.scenarioId
-        }),
-      )
-      return [null, ...scenarioIds].flatMap(scenarioId => {
-        const selected =
-          scenarioId === null
-            ? capabilityTrials
-            : capabilityTrials.filter(trial => {
-                return trial.scenarioId === scenarioId
-              })
-        return groupTrialsByModel(selected).map(group => {
-          return createTrendPoint(run.name, group, run.output, capabilityId, scenarioId, definitions)
-        })
+      return groupTrialsByModel(capabilityTrials).map(group => {
+        return createTrendPoint(run.name, group, run.output, capabilityId, definitions)
       })
     })
   })

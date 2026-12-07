@@ -1,8 +1,10 @@
 'use client'
 
-import {Breadcrumbs, Button, FormControl, Label, Select, Stack, UnderlineNav} from '@primer/react'
+import {Breadcrumbs, Button, FormControl, Label, PageHeader, PageLayout, Select, UnderlineNav} from '@primer/react'
 import {Blankslate, DataTable, Table} from '@primer/react/experimental'
 import type {RunDetails, TranscriptEntry} from '../../run-details'
+import {CheckIcon, DotFillIcon, ToolsIcon, XIcon} from '@primer/octicons-react'
+import {RunInsights} from './RunInsights'
 import {loadTrialDetails, loadTrialTranscript} from '../../run-data-client'
 import type {Route} from 'next'
 import Link from 'next/link'
@@ -40,55 +42,40 @@ function formatDuration(milliseconds: number): string {
   return `${(milliseconds / 1000).toFixed(1)} s`
 }
 
-export function ToolBreakdown({tools}: {tools: RunResult['tools']}) {
-  const headingId = useId()
-  const total = tools.reduce((count, tool) => {
-    return count + tool.count
-  }, 0)
+type TranscriptToolCall = NonNullable<TranscriptEntry['toolCall']>
 
+function ToolSection({
+  title,
+  description,
+  children,
+}: {
+  title: string
+  description: string
+  children: (headingId: string) => ReactNode
+}) {
+  const headingId = useId()
   return (
-    <section className="w-full max-w-3xl mx-auto">
-      {tools.length === 0 ? (
-        <Blankslate border>
-          <Blankslate.Heading as="h4">No tool calls</Blankslate.Heading>
-          <Blankslate.Description>No tool calls were recorded.</Blankslate.Description>
-        </Blankslate>
-      ) : (
-        <>
-          <p className="text-caption text-muted">Calls across implementation sessions for the selected trial.</p>
-          <Table.Container>
-            <Table.Title as="h3" id={headingId}>
-              Tool breakdown
-            </Table.Title>
-            <DataTable
-              aria-labelledby={headingId}
-              data={tools.map(tool => {
-                return {...tool, id: tool.name}
-              })}
-              columns={[
-                {
-                  header: 'Tool',
-                  field: 'name',
-                  rowHeader: true,
-                  renderCell: tool => {
-                    return <code className="break-all">{tool.name}</code>
-                  },
-                },
-                {
-                  header: 'Calls',
-                  field: 'count',
-                  align: 'end',
-                  renderCell: tool => {
-                    return tool.count.toLocaleString('en-US')
-                  },
-                },
-              ]}
-            />
-          </Table.Container>
-          <p className="text-body-medium font-semibold">Total: {total.toLocaleString('en-US')}</p>
-        </>
-      )}
+    <section aria-labelledby={headingId} className="flex flex-col gap-3 min-w-0">
+      <div>
+        <h3 className="text-title-small m-0" id={headingId}>
+          {title}
+        </h3>
+        <p className="text-body-small text-muted mt-1 mb-0">{description}</p>
+      </div>
+      {children(headingId)}
     </section>
+  )
+}
+
+function ToolsBlankslate({heading, description}: {heading: string; description: string}) {
+  return (
+    <Blankslate border>
+      <Blankslate.Visual>
+        <ToolsIcon size="medium" />
+      </Blankslate.Visual>
+      <Blankslate.Heading as="h3">{heading}</Blankslate.Heading>
+      <Blankslate.Description>{description}</Blankslate.Description>
+    </Blankslate>
   )
 }
 
@@ -107,52 +94,84 @@ function ToolContent({content, label}: {content: string | undefined; label: stri
   )
 }
 
+function ToolStatus({status}: {status: TranscriptToolCall['status']}) {
+  const {icon: Icon, color} =
+    status === 'Completed successfully'
+      ? {icon: CheckIcon, color: 'text-success'}
+      : status === 'Failed'
+        ? {icon: XIcon, color: 'text-danger'}
+        : {icon: DotFillIcon, color: 'text-attention'}
+  return (
+    <span className="flex items-center gap-2">
+      <span className={color}>
+        <Icon aria-hidden="true" />
+      </span>
+      {status}
+    </span>
+  )
+}
+
 export function ToolCalls({entries}: {entries: Array<TranscriptEntry>}) {
-  const headingId = useId()
   const calls = entries.flatMap(entry => {
     return entry.toolCall ? [{id: entry.id, ...entry.toolCall}] : []
   })
   if (calls.length === 0) {
-    return <p>No tool call details were recorded.</p>
+    return (
+      <ToolsBlankslate
+        heading="No tool call details"
+        description="No tool call details were recorded for this trial."
+      />
+    )
   }
   return (
-    <Table.Container>
-      <Table.Title as="h3" id={headingId}>
-        Tool calls
-      </Table.Title>
-      <DataTable
-        aria-labelledby={headingId}
-        data={calls}
-        columns={[
-          {
-            header: 'Tool',
-            field: 'name',
-            rowHeader: true,
-            maxWidth: '20ch',
-            renderCell: call => {
-              return <code className="break-all">{call.name}</code>
-            },
-          },
-          {
-            header: 'Arguments',
-            field: 'arguments',
-            maxWidth: '1fr',
-            renderCell: call => {
-              return <ToolContent content={call.arguments} label="View arguments" />
-            },
-          },
-          {header: 'Status', field: 'status', maxWidth: '22ch'},
-          {
-            header: 'Output',
-            field: 'output',
-            maxWidth: '1fr',
-            renderCell: call => {
-              return <ToolContent content={call.output} label="View output" />
-            },
-          },
-        ]}
-      />
-    </Table.Container>
+    <ToolSection title="Tool calls" description="Each call in the order the agent made it.">
+      {headingId => {
+        return (
+          <Table.Container>
+            <DataTable
+              aria-labelledby={headingId}
+              data={calls}
+              columns={[
+                {
+                  header: 'Tool',
+                  field: 'name',
+                  rowHeader: true,
+                  minWidth: '10ch',
+                  maxWidth: '20ch',
+                  renderCell: call => {
+                    return <code className="break-words">{call.name}</code>
+                  },
+                },
+                {
+                  header: 'Arguments',
+                  field: 'arguments',
+                  maxWidth: '1fr',
+                  renderCell: call => {
+                    return <ToolContent content={call.arguments} label="View arguments" />
+                  },
+                },
+                {
+                  header: 'Status',
+                  field: 'status',
+                  maxWidth: '26ch',
+                  renderCell: call => {
+                    return <ToolStatus status={call.status} />
+                  },
+                },
+                {
+                  header: 'Output',
+                  field: 'output',
+                  maxWidth: '1fr',
+                  renderCell: call => {
+                    return <ToolContent content={call.output} label="View output" />
+                  },
+                },
+              ]}
+            />
+          </Table.Container>
+        )
+      }}
+    </ToolSection>
   )
 }
 
@@ -225,7 +244,7 @@ function ResultTabs({index, result}: {index: number; result: RunResult}) {
     checks: `result-${index}-checks-tab`,
     judges: `result-${index}-judges-tab`,
     transcript: `result-${index}-transcript-tab`,
-    tools: `result-${index}-tools-tab`,
+    insights: `result-${index}-insights-tab`,
     code: `result-${index}-code-tab`,
   }
   const panelId = `result-${index}-${selectedTab}-panel`
@@ -283,16 +302,16 @@ function ResultTabs({index, result}: {index: number; result: RunResult}) {
           Transcript
         </UnderlineNav.Item>
         <UnderlineNav.Item
-          aria-current={selectedTab === 'tools' ? 'page' : undefined}
+          aria-current={selectedTab === 'insights' ? 'page' : undefined}
           counter={result.tools.length}
-          href={`#result-${index}-tools-panel`}
-          id={tabIds.tools}
+          href={`#result-${index}-insights-panel`}
+          id={tabIds.insights}
           onSelect={event => {
             event.preventDefault()
-            setSelectedTab('tools')
+            setSelectedTab('insights')
           }}
         >
-          Tools
+          Insights
         </UnderlineNav.Item>
         <UnderlineNav.Item
           aria-current={selectedTab === 'code' ? 'page' : undefined}
@@ -309,23 +328,25 @@ function ResultTabs({index, result}: {index: number; result: RunResult}) {
       <div aria-labelledby={tabIds[selectedTab]} className="p-4" id={panelId} role="region">
         {selectedTab === 'code' ? (
           <FileExplorer key={result.id} workspace={result.workspace} />
-        ) : selectedTab === 'tools' ? (
-          <div className="flex flex-col gap-4">
-            <ToolBreakdown tools={result.tools} />
-            <AsyncContent
-              key={result.transcriptUrl}
-              url={result.transcriptUrl}
-              load={loadTrialTranscript}
-              label="tool calls"
-              fallback={<RunDetailsLoading tab="tools" result={result} />}
-            >
-              {entries => {
-                return <ToolCalls entries={entries} />
-              }}
-            </AsyncContent>
-          </div>
+        ) : selectedTab === 'insights' ? (
+          <AsyncContent
+            key={result.transcriptUrl}
+            url={result.transcriptUrl}
+            load={loadTrialTranscript}
+            label="insights"
+            fallback={<RunDetailsLoading tab="insights" result={result} />}
+          >
+            {entries => {
+              return (
+                <div className="flex flex-col gap-8">
+                  <RunInsights entries={entries} sessionDurationMs={result.sessionDurationMs} />
+                  <ToolCalls entries={entries} />
+                </div>
+              )
+            }}
+          </AsyncContent>
         ) : selectedTab === 'transcript' ? (
-          <div className="w-full max-w-4xl mx-auto py-2">
+          <div className="w-full max-w-4xl py-2">
             <AsyncContent
               key={result.transcriptUrl}
               url={result.transcriptUrl}
@@ -358,7 +379,9 @@ function ResultTabs({index, result}: {index: number; result: RunResult}) {
                 return <JudgeResults judges={details.judges} />
               }
               return (
-                <UiWalkthrough scenarioId={result.scenarioId} walkthrough={details.walkthrough} eager={index === 0} />
+                <div className="w-full max-w-4xl">
+                  <UiWalkthrough scenarioId={result.scenarioId} walkthrough={details.walkthrough} eager={index === 0} />
+                </div>
               )
             }}
           </AsyncContent>
@@ -406,7 +429,40 @@ function groupResultsByScenario(results: Array<RunResult>): Array<ScenarioResult
   })
 }
 
-function ScenarioResults({group, index}: {group: ScenarioResultGroup; index: number}) {
+function MetricCard({
+  title,
+  value,
+  unit,
+  footnote,
+}: {
+  title: string
+  value: ReactNode
+  unit?: string
+  footnote?: ReactNode
+}) {
+  return (
+    <div className="flex flex-col gap-2 border-thin border-default rounded-md p-4">
+      <dt className="text-body-medium font-semibold">{title}</dt>
+      <dd className="m-0 flex flex-col gap-2">
+        <span className="flex items-baseline gap-1">
+          <span className="text-title-medium">{value}</span>
+          {unit ? <span className="text-body-medium text-muted">{unit}</span> : null}
+        </span>
+        {footnote ? <span className="text-caption text-muted">{footnote}</span> : null}
+      </dd>
+    </div>
+  )
+}
+
+function ScenarioResults({
+  group,
+  index,
+  showCapability,
+}: {
+  group: ScenarioResultGroup
+  index: number
+  showCapability: boolean
+}) {
   const modelOptions = new Map<string, string>()
   for (const result of group.results) {
     modelOptions.set(getModelValue(result), getModelLabel(result))
@@ -446,11 +502,15 @@ function ScenarioResults({group, index}: {group: ScenarioResultGroup; index: num
       className="flex flex-col gap-4"
       id={getScenarioAnchor(group.scenarioId, group.capability?.id).id}
     >
-      <header className="border-b border-default pb-3 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
-        <h2 className="text-title-medium m-0" id={resultHeadingId}>
-          {group.capability ? `${group.capability.name} / ` : null}
-          {group.scenarioId}
-        </h2>
+      <header className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1">
+          {showCapability && group.capability ? (
+            <p className="text-body-small text-muted m-0">{group.capability.name}</p>
+          ) : null}
+          <h2 className="text-title-small m-0" id={resultHeadingId}>
+            {group.scenarioId}
+          </h2>
+        </div>
         <div className="flex flex-col sm:flex-row gap-3">
           <FormControl>
             <FormControl.Label>Model</FormControl.Label>
@@ -532,51 +592,44 @@ function ScenarioResults({group, index}: {group: ScenarioResultGroup; index: num
         </div>
       </header>
       <div className="flex flex-col gap-4">
-        <section className="bg-default border border-default rounded-lg p-4" aria-labelledby={summaryHeadingId}>
-          <div className="flex items-center flex-wrap gap-2 mb-3">
-            <h3 className="text-title-small m-0" id={summaryHeadingId}>
-              Run summary
-            </h3>
-            <Label aria-label={`Runner: ${getRunnerLabel(selectedResult)}`}>{getRunnerLabel(selectedResult)}</Label>
+        <section className="flex flex-col gap-3" aria-labelledby={summaryHeadingId}>
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center flex-wrap gap-2">
+              <h3 className="text-title-small m-0" id={summaryHeadingId}>
+                Run summary
+              </h3>
+              <Label aria-label={`Runner: ${getRunnerLabel(selectedResult)}`}>{getRunnerLabel(selectedResult)}</Label>
+            </div>
+            <p className="text-body-medium text-muted m-0">
+              Checks average per-check pass percentages or measurement means. Skipped outcomes and errors are excluded
+              from values and shown separately. Usage includes implementation sessions only.
+            </p>
           </div>
-          <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3 m-0">
-            <div className="bg-muted rounded-md p-3">
-              <dt className="text-caption text-muted">Checks</dt>
-              <dd className="text-title-small m-0">{selectedResult.checkSummary}</dd>
-            </div>
-            <div className="bg-muted rounded-md p-3">
-              <dt className="text-caption text-muted">Turns</dt>
-              <dd className="text-title-small m-0">{selectedResult.turns}</dd>
-            </div>
-            <div className="bg-muted rounded-md p-3">
-              <dt className="text-caption text-muted">Output tokens</dt>
-              <dd className="text-title-small m-0">{selectedResult.outputTokens.toLocaleString('en-US')}</dd>
-            </div>
-            <div className="bg-muted rounded-md p-3">
-              <dt className="text-caption text-muted">Premium requests</dt>
-              <dd className="text-title-small m-0">{selectedResult.premiumRequests}</dd>
-            </div>
-            <div className="bg-muted rounded-md p-3">
-              <dt className="text-caption text-muted">AI credits</dt>
-              <dd className="text-title-small m-0">
-                {selectedResult.aiCredits === null
+          <dl className="grid grid-cols-2 lg:grid-cols-4 gap-3 m-0">
+            <MetricCard title="Checks" value={selectedResult.checkSummary} footnote="Average across checks" />
+            <MetricCard
+              title="Turns"
+              value={selectedResult.turns.toLocaleString('en-US')}
+              unit="turns"
+              footnote="Agent turns in the session"
+            />
+            <MetricCard
+              title="Usage"
+              value={selectedResult.outputTokens.toLocaleString('en-US')}
+              unit="output tokens"
+              footnote={`${selectedResult.premiumRequests.toLocaleString('en-US')} premium requests · ${
+                selectedResult.aiCredits === null
                   ? 'N/A'
-                  : selectedResult.aiCredits.toLocaleString('en-US', {maximumFractionDigits: 3})}
-              </dd>
-            </div>
-            <div className="bg-muted rounded-md p-3">
-              <dt className="text-caption text-muted">API time</dt>
-              <dd className="text-title-small m-0">{formatDuration(selectedResult.totalApiDurationMs)}</dd>
-            </div>
-            <div className="bg-muted rounded-md p-3">
-              <dt className="text-caption text-muted">Session time</dt>
-              <dd className="text-title-small m-0">{formatDuration(selectedResult.sessionDurationMs)}</dd>
-            </div>
+                  : selectedResult.aiCredits.toLocaleString('en-US', {maximumFractionDigits: 3})
+              } AI credits`}
+            />
+            <MetricCard
+              title="Time"
+              value={formatDuration(selectedResult.sessionDurationMs)}
+              unit="session"
+              footnote={`${formatDuration(selectedResult.totalApiDurationMs)} API time`}
+            />
           </dl>
-          <p className="text-caption text-muted mb-0">
-            Checks average per-check pass percentages or measurement means. Skipped outcomes and errors are excluded
-            from values and shown separately. Usage includes implementation sessions only.
-          </p>
         </section>
         <ResultTabs index={index} result={selectedResult} />
       </div>
@@ -592,64 +645,118 @@ type RunDetailsViewProps = {
     collectionHref: Route
     href: Route
   }
-  run: Omit<RunDetails, 'results'> & {results: Array<RunResult>}
+  breadcrumbs?: ReadonlyArray<{
+    label: string
+    href: Route
+  }>
+  run: PreparedRunDetails
 }
 
-export function RunDetailsView({resource, run}: RunDetailsViewProps) {
+type PreparedRunDetails = Omit<RunDetails, 'results'> & {results: Array<RunResult>}
+
+export function RunResults({run}: {run: PreparedRunDetails}) {
+  const resultGroups = groupResultsByScenario(run.results)
+  const showCapability =
+    new Set(
+      resultGroups.map(group => {
+        return group.capability?.id
+      }),
+    ).size > 1
+
+  return (
+    <div className="flex min-w-0 flex-col gap-16">
+      {resultGroups.length === 0 ? <p>No trial results were recorded.</p> : null}
+      {resultGroups.map((group, index) => {
+        return (
+          <ScenarioResults
+            group={group}
+            index={index}
+            key={`${run.date}:${group.id}`}
+            showCapability={showCapability}
+          />
+        )
+      })}
+    </div>
+  )
+}
+
+export function countScenarioGroups(run: Pick<PreparedRunDetails, 'results'>) {
+  return groupResultsByScenario(run.results).length
+}
+
+export function RunDetailsView({resource, breadcrumbs, run}: RunDetailsViewProps) {
+  const trail = breadcrumbs ?? [
+    {
+      label: resource.collectionLabel,
+      href: resource.collectionHref,
+    },
+    {
+      label: resource.name,
+      href: resource.href,
+    },
+  ]
   const [selectedCapabilityId, setSelectedCapabilityId] = useState('')
   const capabilities = new Map(
     run.results.flatMap(result => {
       return result.capability ? [[result.capability.id, result.capability] as const] : []
     }),
   )
-  const resultGroups = groupResultsByScenario(
-    run.results.filter(result => {
-      return !selectedCapabilityId || result.capability?.id === selectedCapabilityId
-    }),
-  )
 
   return (
-    <Stack padding="normal">
-      <div className="w-full max-w-screen-xl mx-auto flex flex-col gap-6">
-        <Breadcrumbs>
-          <Breadcrumbs.Item as={Link} href={resource.collectionHref}>
-            {resource.collectionLabel}
-          </Breadcrumbs.Item>
-          <Breadcrumbs.Item as={Link} href={resource.href}>
-            {resource.id}
-          </Breadcrumbs.Item>
-          <Breadcrumbs.Item selected>{run.date}</Breadcrumbs.Item>
-        </Breadcrumbs>
-        <h1 className="sr-only">Run results for {resource.name}</h1>
-        {capabilities.size > 0 ? (
-          <FormControl>
-            <FormControl.Label>Capability</FormControl.Label>
-            <Select
-              value={selectedCapabilityId}
-              onChange={event => {
-                setSelectedCapabilityId(event.currentTarget.value)
-              }}
-            >
-              <Select.Option value="">All capabilities</Select.Option>
-              {[...capabilities.values()].map(capability => {
-                return (
-                  <Select.Option key={capability.id} value={capability.id}>
-                    {capability.name}
-                  </Select.Option>
-                )
-              })}
-            </Select>
-          </FormControl>
-        ) : null}
-        {resultGroups.length === 0 ? <p>No trial results were recorded.</p> : null}
-        <div className="flex flex-col gap-8">
-          {resultGroups.map((group, index) => {
-            return <ScenarioResults group={group} index={index} key={`${run.date}:${group.id}`} />
-          })}
+    <PageLayout containerWidth="xlarge">
+      <PageLayout.Content as="div">
+        <div className="flex min-w-0 flex-col gap-6">
+          <PageHeader>
+            <PageHeader.ContextArea hidden={false}>
+              <Breadcrumbs>
+                {trail.map(item => {
+                  return (
+                    <Breadcrumbs.Item key={item.href} as={Link} href={item.href}>
+                      {item.label}
+                    </Breadcrumbs.Item>
+                  )
+                })}
+              </Breadcrumbs>
+            </PageHeader.ContextArea>
+            <PageHeader.TitleArea>
+              <PageHeader.Title as="h1">
+                <time dateTime={run.date}>{run.date}</time>
+              </PageHeader.Title>
+            </PageHeader.TitleArea>
+            <PageHeader.Description>Run results for {resource.name}.</PageHeader.Description>
+          </PageHeader>
+          {capabilities.size > 0 ? (
+            <FormControl>
+              <FormControl.Label>Capability</FormControl.Label>
+              <Select
+                value={selectedCapabilityId}
+                onChange={event => {
+                  setSelectedCapabilityId(event.currentTarget.value)
+                }}
+              >
+                <Select.Option value="">All capabilities</Select.Option>
+                {[...capabilities.values()].map(capability => {
+                  return (
+                    <Select.Option key={capability.id} value={capability.id}>
+                      {capability.name}
+                    </Select.Option>
+                  )
+                })}
+              </Select>
+            </FormControl>
+          ) : null}
+          <RunResults
+            run={{
+              ...run,
+              results: run.results.filter(result => {
+                return !selectedCapabilityId || result.capability?.id === selectedCapabilityId
+              }),
+            }}
+          />
         </div>
-      </div>
-    </Stack>
+      </PageLayout.Content>
+    </PageLayout>
   )
 }
 
-export type {RunDetailsViewProps}
+export type {PreparedRunDetails, RunDetailsViewProps}

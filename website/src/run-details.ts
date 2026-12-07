@@ -12,6 +12,11 @@ type LogMessage = ExperimentTrialOutput['agent']['sessions'][number]['messages']
 type Walkthrough = ExperimentTrialOutput['walkthrough']
 type JudgeDetails = Pick<JudgeOutput, 'judge' | 'result'>
 
+type ContextUsage = {
+  currentTokens: number
+  tokenLimit: number
+}
+
 type TranscriptEntry = {
   id: string
   label: string
@@ -22,6 +27,9 @@ type TranscriptEntry = {
     arguments?: string
     status: 'Started' | 'Completed successfully' | 'Failed'
     output?: string
+    completedAt?: string
+    // Context window usage reported when the call completed
+    context?: ContextUsage
   }
 }
 
@@ -83,6 +91,23 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 function getString(record: Record<string, unknown> | null, key: string): string | undefined {
   const value = record?.[key]
   return typeof value === 'string' ? value : undefined
+}
+
+function getContextUsage(telemetry: unknown): ContextUsage | undefined {
+  const metrics = asRecord(asRecord(telemetry)?.metrics)
+  const currentTokens = metrics?.context_current_tokens
+  const tokenLimit = metrics?.context_token_limit
+  if (
+    typeof currentTokens !== 'number' ||
+    typeof tokenLimit !== 'number' ||
+    !Number.isFinite(currentTokens) ||
+    !Number.isFinite(tokenLimit) ||
+    currentTokens < 0 ||
+    tokenLimit <= 0
+  ) {
+    return undefined
+  }
+  return {currentTokens, tokenLimit}
 }
 
 function createTranscript(logs: Array<LogMessage>): Array<TranscriptEntry> {
@@ -194,16 +219,22 @@ function createTranscript(logs: Array<LogMessage>): Array<TranscriptEntry> {
           data?.success === true
             ? getString(result, 'detailedContent') || getString(result, 'content')
             : [getString(error, 'code'), getString(error, 'message')].filter(Boolean).join(': ') || undefined
+        const context = getContextUsage(data?.toolTelemetry)
+        const completion = {
+          ...(timestamp ? {completedAt: timestamp} : {}),
+          ...(context ? {context} : {}),
+        }
         if (toolCall) {
           toolCall.status = status
           toolCall.output = output
+          Object.assign(toolCall, completion)
         }
         entries.push({
           id,
           label: `Tool result: ${toolCall?.name ?? 'Unknown tool'}`,
           timestamp,
           content: output ? `${status}\n\n${output}` : status,
-          ...(!toolCall ? {toolCall: {name: 'Unknown tool', status, output}} : {}),
+          ...(!toolCall ? {toolCall: {name: 'Unknown tool', status, output, ...completion}} : {}),
         })
         break
       }
@@ -462,4 +493,4 @@ export {
   getTrialDataUrl,
   getWalkthroughAssets,
 }
-export type {JudgeDetails, RunCollection, RunDetails, TranscriptEntry, TrialDetails, WalkthroughUrls}
+export type {ContextUsage, JudgeDetails, RunCollection, RunDetails, TranscriptEntry, TrialDetails, WalkthroughUrls}

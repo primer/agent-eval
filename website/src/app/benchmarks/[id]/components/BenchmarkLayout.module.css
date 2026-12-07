@@ -1,0 +1,4 @@
+/* Align tab labels with the page title by offsetting the item padding */
+.tabs {
+  margin-inline-start: calc(-1 * var(--base-size-8));
+}

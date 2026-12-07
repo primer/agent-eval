@@ -5,7 +5,7 @@ import {createBenchmarkRunDetails, createExperimentRunDetails} from '../../run-d
 import type {TranscriptEntry, WalkthroughUrls} from '../../run-details'
 import {createBenchmarkOutput, createExperimentOutput, createTrial} from '../../test-fixtures'
 import {RunDetailsPage} from './RunDetailsPage'
-import {RunDetailsView, ToolBreakdown, ToolCalls} from './RunDetailsView'
+import {RunDetailsView, ToolCalls} from './RunDetailsView'
 import {Transcript} from './Transcript'
 import {UiWalkthrough} from './UiWalkthrough'
 import {RunDetailsLoading} from './RunDetailsLoading'
@@ -30,27 +30,6 @@ const resource = {
   collectionHref: '/experiments' as const,
   href: '/experiments/noop' as Route,
 }
-
-test('renders tool names, individual counts, and the total in an accessible table', () => {
-  const html = renderToStaticMarkup(
-    <ToolBreakdown
-      tools={[
-        {name: 'bash', count: 1200},
-        {name: 'github/search', count: 2},
-      ]}
-    />,
-  )
-  const headingId = html.match(/<h3[^>]*id="([^"]+)"[^>]*>Tool breakdown<\/h3>/)?.[1]
-  expect(headingId).toBeDefined()
-  expect(html).toContain(`aria-labelledby="${headingId}"`)
-  expect(html).toMatch(/scope="col"[^>]*>Tool</)
-  expect(html).toMatch(/scope="col"[^>]*>Calls</)
-  expect(html).toMatch(/<code[^>]*>bash<\/code>/)
-  expect(html).toMatch(/<code[^>]*>github\/search<\/code>/)
-  expect(html).toContain('>1,200</td>')
-  expect(html).toContain('>2</td>')
-  expect(html).toContain('Total: 1,202')
-})
 
 test('renders tool arguments and output as escaped, expandable content in a Primer table and transcript', () => {
   const entries: Array<TranscriptEntry> = [
@@ -188,22 +167,9 @@ test.each([
 
 test('shows when no tool call details were recorded', () => {
   const html = renderToStaticMarkup(<ToolCalls entries={[]} />)
-  expect(html).toContain('No tool call details were recorded.')
-  expect(html).not.toContain('<table')
-})
-
-test('renders a blankslate when no tool calls were recorded', () => {
-  const html = renderToStaticMarkup(<ToolBreakdown tools={[]} />)
-  expect(html).toMatch(/<h4\b[^>]*>No tool calls<\/h4>/)
   expect(html).toContain('data-component="Blankslate"')
-  expect(html).toContain('No tool calls were recorded.')
+  expect(html).toMatch(/<h3\b[^>]*>No tool call details<\/h3>/)
   expect(html).not.toContain('<table')
-})
-
-test('renders tool names as escaped text', () => {
-  const html = renderToStaticMarkup(<ToolBreakdown tools={[{name: '<script>alert(1)</script>', count: 1}]} />)
-  expect(html).toContain('&lt;script&gt;')
-  expect(html).not.toContain('<script>')
 })
 
 test('provides a selector for every repeated trial and result detail tab', async () => {
@@ -215,7 +181,7 @@ test('provides a selector for every repeated trial and result detail tab', async
   expect(html).toContain('Trial 1 (trial-1)')
   expect(html).toContain('Trial 2 (trial-2)')
   expect(html).toContain('result-0-checks-tab')
-  expect(html).toContain('result-0-tools-tab')
+  expect(html).toContain('result-0-insights-tab')
   expect(html).toContain('result-0-code-tab')
   expect(html).not.toContain('Tests passed')
   expect(html).toContain('No UI walkthrough was recorded.')
@@ -234,6 +200,22 @@ test('renders an empty state for a current run without trials', () => {
   )
 
   expect(html).toContain('No trial results were recorded.')
+})
+
+test('titles the run page with its date beneath breadcrumbs to the collection and resource', () => {
+  const html = renderToStaticMarkup(
+    <RunDetailsPage
+      resource={resource}
+      run={{
+        date: '2026-09-15',
+        results: [],
+      }}
+    />,
+  )
+
+  expect(html).toMatch(/<h1\b[^>]*><time dateTime="2026-09-15">2026-09-15<\/time><\/h1>/)
+  expect(html).toMatch(/<a\b[^>]*href="\/experiments"[^>]*>Experiments<\/a>/)
+  expect(html).toMatch(/<a\b[^>]*href="\/experiments\/noop"[^>]*>Noop<\/a>/)
 })
 
 test.each([
@@ -314,8 +296,12 @@ test('keeps a shared scenario separate per capability and exposes capability fil
     ]),
   })
   const html = renderToStaticMarkup(<RunDetailsPage resource={resource} run={run} />)
-  expect(html).toContain('First capability / empty-state')
-  expect(html).toContain('Overlapping capability / empty-state')
+  const headings = [...html.matchAll(/<h2[^>]+id="result-\d+-heading"[^>]*>([^<]+)<\/h2>/g)].map(match => {
+    return match[1]
+  })
+  expect(headings).toEqual(['empty-state', 'empty-state'])
+  expect(html).toContain('<p class="text-body-small text-muted m-0">First capability</p>')
+  expect(html).toContain('<p class="text-body-small text-muted m-0">Overlapping capability</p>')
   expect(html).toContain('All capabilities')
   expect(html).toContain('value="a"')
   expect(html).toContain('value="b"')
@@ -413,14 +399,14 @@ test('reserves one full-width browser frame while walkthrough details load', asy
   expect(html).not.toContain('<img')
 })
 
-test.each(['checks', 'judges', 'transcript', 'tools'] as const)(
-  'uses Primer skeletons and an accessible spinner for %s',
+test.each(['checks', 'judges', 'transcript', 'insights'] as const)(
+  'uses Primer skeletons with screen reader loading text for %s',
   async tab => {
     const run = await createExperimentRunDetails('2026-09-15', createExperimentOutput())
     const html = renderToStaticMarkup(<RunDetailsLoading tab={tab} result={run.results[0]} />)
     expect(html).toContain('role="status"')
-    expect(html).toContain(`Loading ${tab}`)
-    expect(html).toContain('data-component="Spinner"')
+    expect(html).toContain(`<span class="sr-only">Loading ${tab}...</span>`)
+    expect(html).not.toContain('data-component="Spinner"')
     expect(html).toContain('data-component="SkeletonBox"')
     expect(html).toContain('aria-hidden="true"')
     expect(html).toContain('min-h-64')

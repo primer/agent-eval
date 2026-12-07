@@ -20,8 +20,12 @@ function toolStart(id: string, args: string | Record<string, unknown>): LogMessa
   }
 }
 
-function toolComplete(id: string, result: {content: string; detailedContent: string} | {message: string}): LogMessage {
-  const data = {toolCallId: id, model: 'model', interactionId: 'interaction-1', turnId: 'turn-1', toolTelemetry: {}}
+function toolComplete(
+  id: string,
+  result: {content: string; detailedContent: string} | {message: string},
+  toolTelemetry: Record<string, unknown> = {},
+): LogMessage {
+  const data = {toolCallId: id, model: 'model', interactionId: 'interaction-1', turnId: 'turn-1', toolTelemetry}
   return {
     type: 'tool.execution_complete',
     id: `complete-${id}`,
@@ -73,12 +77,14 @@ test('createTrialTranscript matches interleaved tool results to calls and preser
       arguments: '{\n  "command": "pwd",\n  "options": {\n    "timeout": 0\n  }\n}',
       status: 'Completed successfully',
       output: '/workspace\n',
+      completedAt: '2026-09-15T00:00:01.000Z',
     },
     {
       name: 'bash',
       arguments: 'exit 1',
       status: 'Failed',
       output: 'COMMAND_FAILED: Command exited with code 1',
+      completedAt: '2026-09-15T00:00:01.000Z',
     },
   ])
 })
@@ -106,7 +112,12 @@ test('createTrialTranscript keeps unfinished calls and unmatched results separat
       label: 'Tool result: Unknown tool',
       timestamp: '2026-09-15T00:00:01.000Z',
       content: 'Completed successfully\n\nResult without a start',
-      toolCall: {name: 'Unknown tool', status: 'Completed successfully', output: 'Result without a start'},
+      toolCall: {
+        name: 'Unknown tool',
+        status: 'Completed successfully',
+        output: 'Result without a start',
+        completedAt: '2026-09-15T00:00:01.000Z',
+      },
     },
   ])
 })
@@ -135,8 +146,37 @@ test('createTrialTranscript preserves empty results and keeps tool content out o
     arguments: marker,
     status: 'Completed successfully',
     output: '',
+    completedAt: '2026-09-15T00:00:01.000Z',
   })
   expect(entries[1].content).toBe('Completed successfully')
+})
+
+test('createTrialTranscript records context usage only when telemetry reports valid token counts', () => {
+  const trial = createTrial({
+    agent: {
+      sessions: [
+        {
+          ...session,
+          messages: [
+            toolStart('a', ''),
+            toolComplete(
+              'a',
+              {content: '', detailedContent: 'ok'},
+              {metrics: {context_current_tokens: 17497, context_token_limit: 200000}},
+            ),
+            toolStart('b', ''),
+            toolComplete('b', {content: '', detailedContent: 'ok'}, {metrics: {context_current_tokens: 1}}),
+          ],
+        },
+      ],
+    },
+  })
+
+  const contexts = createTrialTranscript(trial).flatMap(entry => {
+    return entry.toolCall ? [entry.toolCall.context] : []
+  })
+
+  expect(contexts).toEqual([{currentTokens: 17497, tokenLimit: 200000}, undefined])
 })
 
 test.each([

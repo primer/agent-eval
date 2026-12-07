@@ -9,7 +9,7 @@ updates:
     labels:
       - 'dependencies'
     ignore:
-      # Updated with its paired Copilot CLI by .github/workflows/update-sandbox-tools.md
+      # Updated with its paired Copilot CLI by the update-sandbox-tools automation.
       - dependency-name: '@microsoft/copilot-sdk'
     groups:
       babel:

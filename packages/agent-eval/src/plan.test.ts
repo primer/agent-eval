@@ -1,6 +1,33 @@
-import {expect, test} from 'vitest'
+import {afterEach, expect, test, vi} from 'vitest'
 import type {CopilotRunner} from './copilot-runner'
-import {selectPlanTrials} from './plan'
+import {VirtualHost} from './host'
+import {runPlan, selectPlanTrials} from './plan'
+import {buildScenarioImage, removeScenarioImage, type Scenario} from './scenario/scenario'
+import {runTrial} from './trial/run'
+import type {Trial} from './trial/trial'
+
+vi.mock('./scenario/scenario', () => {
+  return {
+    buildScenarioImage: vi.fn(async ({scenario}: {scenario: Scenario}) => {
+      return {
+        tagName: `agent-eval/scenarios/${scenario.id}:test`,
+      }
+    }),
+    removeScenarioImage: vi.fn(async () => {}),
+  }
+})
+
+vi.mock('./trial/run', () => {
+  return {
+    runTrial: vi.fn(async () => {
+      return {}
+    }),
+  }
+})
+
+afterEach(() => {
+  vi.clearAllMocks()
+})
 
 function createTrials() {
   const runners: Array<CopilotRunner> = ['copilot-cli', 'copilot-sdk', 'copilot-sdk', 'copilot-cli']
@@ -94,4 +121,70 @@ test('selectPlanTrials rejects a runner absent from the full plan, even when the
   }).toThrow(
     'No trials found for runner "copilot-sdk" in the saved plan. Add "copilot-sdk" to the configuration\'s runners and create a new plan.',
   )
+})
+
+function createScenarioTrial(id: string, scenarioId: string): Trial {
+  return {
+    id,
+    scenario: {
+      id: scenarioId,
+    },
+  } as unknown as Trial
+}
+
+async function runTestPlan(trials: Array<Trial>) {
+  return await runPlan({
+    artifactsDirectory: '/artifacts',
+    copilotConcurrency: 1,
+    containerConcurrency: 1,
+    copilotToken: 'token',
+    host: VirtualHost.create(),
+    plan: {
+      trials,
+    },
+  })
+}
+
+test('runPlan removes scenario images after the last trial for each scenario', async () => {
+  const events: Array<string> = []
+  vi.mocked(runTrial).mockImplementation(async ({trial}) => {
+    events.push(`run ${trial.id}`)
+    return {} as Awaited<ReturnType<typeof runTrial>>
+  })
+  vi.mocked(removeScenarioImage).mockImplementation(async image => {
+    events.push(`remove ${image.tagName}`)
+  })
+
+  await runTestPlan([createScenarioTrial('a-1', 'a'), createScenarioTrial('b-1', 'b'), createScenarioTrial('a-2', 'a')])
+
+  expect(events).toEqual([
+    'run a-1',
+    'run b-1',
+    'remove agent-eval/scenarios/b:test',
+    'run a-2',
+    'remove agent-eval/scenarios/a:test',
+  ])
+})
+
+test('runPlan removes scenario images after a trial fails every attempt', async () => {
+  const failure = new Error('Trial failed')
+  vi.mocked(runTrial).mockRejectedValue(failure)
+  vi.mocked(removeScenarioImage).mockResolvedValue()
+
+  await expect(runTestPlan([createScenarioTrial('a-1', 'a')])).rejects.toBe(failure)
+
+  expect(runTrial).toHaveBeenCalledTimes(4)
+  expect(removeScenarioImage).toHaveBeenCalledExactlyOnceWith({
+    tagName: 'agent-eval/scenarios/a:test',
+  })
+})
+
+test('runPlan keeps trial results when removing a scenario image fails', async () => {
+  vi.mocked(runTrial).mockResolvedValue({} as Awaited<ReturnType<typeof runTrial>>)
+  vi.mocked(removeScenarioImage).mockRejectedValue(new Error('Image in use'))
+
+  const {results} = await runTestPlan([createScenarioTrial('a-1', 'a')])
+
+  expect(results).toHaveLength(1)
+  expect(buildScenarioImage).toHaveBeenCalledOnce()
 })

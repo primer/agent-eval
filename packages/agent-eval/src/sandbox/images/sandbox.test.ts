@@ -1,6 +1,6 @@
 import {expect, test, vi} from 'vitest'
-import {buildImageFromDockerfile} from '../../docker'
-import {getSandboxImageBuild} from './sandbox'
+import {buildImageFromDockerfile, removeImage} from '../../docker'
+import {getSandboxImageBuild, removeSandboxImageBuild} from './sandbox'
 
 vi.mock('../../docker', async importOriginal => {
   const original = await importOriginal<typeof import('../../docker')>()
@@ -9,6 +9,7 @@ vi.mock('../../docker', async importOriginal => {
     buildImageFromDockerfile: vi.fn<typeof original.buildImageFromDockerfile>(async (_dockerfile, options) => {
       return {tagName: options.t}
     }),
+    removeImage: vi.fn<typeof original.removeImage>(async () => {}),
   }
 })
 
@@ -44,4 +45,15 @@ test('augments custom images with walkthrough tools, mise, a writable workspace,
   expect(dockerfile).not.toContain('npm install --global corepack')
   expect(dockerfile).toContain('npm config set prefix /home/node/.npm-global')
   expect(dockerfile).toContain('ENV PATH="/home/node/.npm-global/bin:${PATH}"')
+})
+
+test('rebuilds a sandbox image after it is removed', async () => {
+  const image = await getSandboxImageBuild({baseImage: 'agent-eval/scenarios/removed:test'})
+  await removeSandboxImageBuild({baseImage: 'agent-eval/scenarios/removed:test'})
+  vi.mocked(buildImageFromDockerfile).mockClear()
+
+  await expect(getSandboxImageBuild({baseImage: 'agent-eval/scenarios/removed:test'})).resolves.toEqual(image)
+
+  expect(removeImage).toHaveBeenCalledExactlyOnceWith(image)
+  expect(buildImageFromDockerfile).toHaveBeenCalledOnce()
 })

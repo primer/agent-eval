@@ -1,11 +1,12 @@
 import Queue from 'p-queue'
 import type {CopilotRunner} from './copilot-runner'
+import type {ImageBuild} from './docker'
 import {DefaultHost, type Host} from './host'
-import {debug, error as logError} from './logger'
+import {debug, error as logError, info, warn} from './logger'
 import type {Trial} from './trial/trial'
 import type {RunTrialResult} from './trial/run'
 import {runTrial} from './trial/run'
-import {buildScenarioImage} from './scenario/scenario'
+import {buildScenarioImage, removeScenarioImage, type Scenario} from './scenario/scenario'
 import {selectShard, type Shard} from './shard'
 
 /**
@@ -109,37 +110,84 @@ async function runPlan<T extends Trial>({
   const containerQueue = new Queue({
     concurrency: containerConcurrency,
   })
+  const scenarioImages = createScenarioImageTracker(plan.trials)
 
   const results = await Promise.all(
-    plan.trials.map(trial => {
-      return retry(() => {
-        return containerQueue.add(async () => {
-          const dockerImage = await buildScenarioImage({
-            host,
-            scenario: trial.scenario,
+    plan.trials.map(async trial => {
+      try {
+        return await retry(() => {
+          return containerQueue.add(async () => {
+            const dockerImage = await buildScenarioImage({
+              host,
+              scenario: trial.scenario,
+            })
+            scenarioImages.set(trial.scenario, dockerImage)
+            await using sandbox = await host.createSandbox({
+              dockerImage,
+            })
+            const result = await runTrial({
+              artifactsDirectory,
+              copilotQueue,
+              copilotToken,
+              host,
+              sandbox,
+              trial,
+            })
+            return {
+              trial,
+              result,
+            }
           })
-          await using sandbox = await host.createSandbox({
-            dockerImage,
-          })
-          const result = await runTrial({
-            artifactsDirectory,
-            copilotQueue,
-            copilotToken,
-            host,
-            sandbox,
-            trial,
-          })
-          return {
-            trial,
-            result,
-          }
         })
-      })
+      } finally {
+        await scenarioImages.release(trial.scenario)
+      }
     }),
   )
 
   return {
     results,
+  }
+}
+
+/**
+ * Tracks the trials left for each scenario so that its images are removed
+ * once its last trial settles. Each scenario image, and the sandbox image built
+ * from it, is unique to a scenario and is not shared across scenarios.
+ */
+function createScenarioImageTracker(trials: ReadonlyArray<Pick<Trial, 'scenario'>>) {
+  const remaining = new Map<string, number>()
+  const images = new Map<string, ImageBuild>()
+
+  for (const trial of trials) {
+    remaining.set(trial.scenario.id, (remaining.get(trial.scenario.id) ?? 0) + 1)
+  }
+
+  return {
+    set(scenario: Scenario, image: ImageBuild) {
+      images.set(scenario.id, image)
+    },
+    async release(scenario: Scenario) {
+      const count = (remaining.get(scenario.id) ?? 1) - 1
+      remaining.set(scenario.id, count)
+      if (count > 0) {
+        return
+      }
+
+      const image = images.get(scenario.id)
+      if (!image) {
+        return
+      }
+
+      images.delete(scenario.id)
+      info('Removing image: %s', image.tagName)
+
+      try {
+        await removeScenarioImage(image)
+      } catch (error) {
+        warn({err: error}, 'Failed to remove image: %s', image.tagName)
+      }
+    },
   }
 }
 

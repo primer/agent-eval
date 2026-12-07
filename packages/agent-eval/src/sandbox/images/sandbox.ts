@@ -1,4 +1,4 @@
-import {getImageReference, buildImageFromDockerfile, type ImageBuild} from '../../docker'
+import {getImageReference, buildImageFromDockerfile, removeImage, type ImageBuild} from '../../docker'
 import {getToolsImageBuild} from './tools'
 
 const DOCKERFILE = `ARG BASE_IMAGE
@@ -54,6 +54,7 @@ type GetSandboxImageBuildOptions = {
 }
 
 const images: Map<string, ImageBuild> = new Map()
+const imagesByBaseImage: Map<string, ImageBuild> = new Map()
 
 async function getSandboxImageBuild({baseImage}: GetSandboxImageBuildOptions): Promise<ImageBuild> {
   const toolsImage = await getToolsImageBuild()
@@ -77,8 +78,25 @@ async function getSandboxImageBuild({baseImage}: GetSandboxImageBuildOptions): P
   })
 
   images.set(reference, image)
+  imagesByBaseImage.set(baseImage, image)
 
   return image
 }
 
-export {getSandboxImageBuild}
+/**
+ * Removes the sandbox image built from `baseImage` in this process, if any, so
+ * that later calls build it again instead of returning a removed image.
+ */
+async function removeSandboxImageBuild({baseImage}: GetSandboxImageBuildOptions): Promise<void> {
+  const image = imagesByBaseImage.get(baseImage)
+  if (!image) {
+    return
+  }
+
+  imagesByBaseImage.delete(baseImage)
+  images.delete(image.tagName)
+
+  await removeImage(image)
+}
+
+export {getSandboxImageBuild, removeSandboxImageBuild}

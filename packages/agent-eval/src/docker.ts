@@ -180,6 +180,16 @@ async function removeContainer(container: RunningContainer) {
   return promise
 }
 
+async function removeImage(image: ImageBuild): Promise<void> {
+  try {
+    await docker.getImage(image.tagName).remove()
+  } catch (error) {
+    if (!isDockerNotFoundError(error)) {
+      throw error
+    }
+  }
+}
+
 function isDockerNotFoundError(error: unknown): boolean {
   return error instanceof Error && 'statusCode' in error && error.statusCode === 404
 }
@@ -312,5 +322,14 @@ async function exec({container, ...rest}: ExecOptions): Promise<CommandResult> {
   })
 }
 
-export {createContainer, removeContainer, buildImage, buildImageFromDockerfile, exec, getImageTag, getImageReference}
+export {
+  createContainer,
+  removeContainer,
+  buildImage,
+  buildImageFromDockerfile,
+  removeImage,
+  exec,
+  getImageTag,
+  getImageReference,
+}
 export type {ImageBuild, RunningContainer}

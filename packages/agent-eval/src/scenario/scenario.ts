@@ -4,7 +4,7 @@ import {CheckSchema, type Check} from '../check'
 import {JudgeSchema, type Judge} from '../judge'
 import {isPathInside} from '../path'
 import {DefaultHost, type Host} from '../host'
-import {info} from '../logger'
+import {info, warn} from '../logger'
 import {TreatmentSetupSchema, type TreatmentSetup} from '../treatment'
 import {BASE_IMAGE_BUILD_ARG, DEFAULT_DOCKER_IMAGE, NODE_USER} from '../sandbox/constants'
 import {getSandboxBaseImage, getSandboxImage, removeSandboxImage, type SandboxImage} from '../sandbox/images/sandbox'
@@ -244,14 +244,28 @@ async function buildScenarioImage({
           },
     )
 
-    const sandboxImage = await getSandboxImage({
-      image,
-      base,
-      name: imageName,
-    })
-    scenarioImages.set(sandboxImage, image)
+    try {
+      const sandboxImage = await getSandboxImage({
+        image,
+        base,
+        name: imageName,
+      })
+      scenarioImages.set(sandboxImage, image)
 
-    return sandboxImage
+      return sandboxImage
+    } catch (error) {
+      try {
+        await removeImage(image)
+      } catch (cleanupError) {
+        warn(
+          {err: cleanupError},
+          'Failed to remove scenario image after sandbox augmentation failed: %s',
+          image.tagName,
+        )
+      }
+
+      throw error
+    }
   }
   const promise = build()
 

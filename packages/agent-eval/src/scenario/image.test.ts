@@ -311,3 +311,35 @@ test('Build images that do not use the sandbox base skip building it', async () 
     name: 'agent-eval/scenarios/example',
   })
 })
+
+test('removes the scenario image if adding sandbox layers fails without masking the original error', async () => {
+  const host = VirtualHost.create({
+    '/scenarios/example/Dockerfile': 'FROM node:26-slim\n',
+  })
+  const sandboxFailure = new Error('Failed to add sandbox layers')
+  const cleanupFailure = new Error('Failed to remove scenario image')
+  vi.mocked(getSandboxImage).mockRejectedValueOnce(sandboxFailure)
+  vi.mocked(removeImage).mockRejectedValueOnce(cleanupFailure)
+
+  await expect(
+    buildScenarioImage({
+      host,
+      scenario: {
+        id: 'example',
+        directory: '/scenarios/example',
+        prompt: 'Update the example',
+        tags: [],
+        checks: [],
+        judges: [],
+        image: {
+          type: 'Build',
+          dockerfile: '/scenarios/example/Dockerfile',
+          context: '/scenarios/example',
+          args: {},
+        },
+      },
+    }),
+  ).rejects.toBe(sandboxFailure)
+
+  expect(removeImage).toHaveBeenCalledWith({tagName: expect.stringMatching(/^agent-eval\/scenarios\/example:/)})
+})

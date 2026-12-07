@@ -1,7 +1,7 @@
 import {randomBytes} from 'node:crypto'
 import Queue from 'p-queue'
 import type {CopilotRunner} from './copilot-runner'
-import type {ImageBuild} from './docker'
+import type {SandboxImage} from './sandbox/images/sandbox'
 import {DefaultHost, type Host} from './host'
 import {debug, error as logError, info, warn} from './logger'
 import type {Trial} from './trial/trial'
@@ -162,14 +162,14 @@ async function runPlan<T extends Trial>({
  */
 function createScenarioImageTracker(trials: ReadonlyArray<Pick<Trial, 'scenario'>>) {
   const remaining = new Map<string, number>()
-  const images = new Map<string, Map<string, ImageBuild>>()
+  const images = new Map<string, Map<string, SandboxImage>>()
 
   for (const trial of trials) {
     remaining.set(trial.scenario.id, (remaining.get(trial.scenario.id) ?? 0) + 1)
   }
 
   return {
-    set(scenario: Scenario, image: ImageBuild) {
+    set(scenario: Scenario, image: SandboxImage) {
       let scenarioImages = images.get(scenario.id)
       if (!scenarioImages) {
         scenarioImages = new Map()

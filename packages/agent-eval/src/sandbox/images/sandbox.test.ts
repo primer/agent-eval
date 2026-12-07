@@ -1,6 +1,6 @@
-import {expect, test, vi} from 'vitest'
-import {buildImageFromDockerfile, removeImage} from '../../docker'
-import {getSandboxImageBuild, removeSandboxImageBuild} from './sandbox'
+import {afterEach, expect, test, vi} from 'vitest'
+import {buildImageFromDockerfile, getImageLabels, removeImage} from '../../docker'
+import {getSandboxBaseImage, getSandboxImage, removeSandboxImage, SANDBOX_BASE_LABEL} from './sandbox'
 
 vi.mock('../../docker', async importOriginal => {
   const original = await importOriginal<typeof import('../../docker')>()
@@ -8,6 +8,9 @@ vi.mock('../../docker', async importOriginal => {
     ...original,
     buildImageFromDockerfile: vi.fn<typeof original.buildImageFromDockerfile>(async (_dockerfile, options) => {
       return {tagName: options.t}
+    }),
+    getImageLabels: vi.fn<typeof original.getImageLabels>(async () => {
+      return {}
     }),
     removeImage: vi.fn<typeof original.removeImage>(async () => {}),
   }
@@ -21,15 +24,26 @@ vi.mock('./tools', () => {
   }
 })
 
-test('augments custom images with walkthrough tools, mise, a writable workspace, and the npm executable path', async () => {
-  await getSandboxImageBuild({baseImage: 'node:26-slim'})
+afterEach(() => {
+  vi.clearAllMocks()
+})
 
+test('builds a labeled sandbox base once with walkthrough tools, mise, a writable workspace, and the npm executable path', async () => {
+  const [base, repeated] = await Promise.all([
+    getSandboxBaseImage({baseImage: 'node:26-slim'}),
+    getSandboxBaseImage({baseImage: 'node:26-slim'}),
+  ])
+
+  expect(repeated).toBe(base)
+  expect(base.tagName).toMatch(/^agent-eval\/sandbox-base:[a-f0-9]{16}$/)
   expect(buildImageFromDockerfile).toHaveBeenCalledOnce()
   const [dockerfile, options] = vi.mocked(buildImageFromDockerfile).mock.calls[0]!
   expect(options.buildargs).toEqual({
     BASE_IMAGE: 'node:26-slim',
+    SANDBOX_BASE_IMAGE: base.tagName,
     TOOLS_IMAGE: 'agent-eval/tools:test',
   })
+  expect(dockerfile).toContain(`LABEL ${SANDBOX_BASE_LABEL}="\${SANDBOX_BASE_IMAGE}"`)
   expect(dockerfile).toMatch(/apt-get install[^\n]*\bchromium\b/)
   expect(dockerfile).toMatch(/apt-get install[^\n]*\bcurl\b/)
   expect(dockerfile).toMatch(/apt-get install[^\n]*\bffmpeg\b/)
@@ -45,15 +59,84 @@ test('augments custom images with walkthrough tools, mise, a writable workspace,
   expect(dockerfile).not.toContain('npm install --global corepack')
   expect(dockerfile).toContain('npm config set prefix /home/node/.npm-global')
   expect(dockerfile).toContain('ENV PATH="/home/node/.npm-global/bin:${PATH}"')
+  expect(dockerfile).toContain('WORKDIR /home/sandbox/workspace')
+})
+
+test('uses an image built from the sandbox base without adding sandbox layers', async () => {
+  const base = await getSandboxBaseImage({baseImage: 'node:24-slim'})
+  vi.mocked(buildImageFromDockerfile).mockClear()
+  vi.mocked(getImageLabels).mockResolvedValueOnce({[SANDBOX_BASE_LABEL]: base.tagName})
+
+  const image = await getSandboxImage({
+    image: {tagName: 'agent-eval/scenarios/example:test'},
+    base,
+    name: 'agent-eval/scenarios/example',
+  })
+
+  expect(image.tagName).toBe('agent-eval/scenarios/example:test')
+  expect(buildImageFromDockerfile).not.toHaveBeenCalled()
+})
+
+test.each<{name: string; tagName: string; labels: Record<string, string>}>([
+  {name: 'no sandbox base label', tagName: 'agent-eval/scenarios/unlabeled:test', labels: {}},
+  {
+    name: 'a different sandbox base label',
+    tagName: 'agent-eval/scenarios/outdated:test',
+    labels: {[SANDBOX_BASE_LABEL]: 'agent-eval/sandbox-base:outdated'},
+  },
+])('adds sandbox layers to an image with $name', async ({tagName, labels}) => {
+  const base = await getSandboxBaseImage({baseImage: 'node:24-slim'})
+  vi.mocked(buildImageFromDockerfile).mockClear()
+  vi.mocked(getImageLabels).mockResolvedValueOnce(labels)
+
+  const name = tagName.slice(0, tagName.indexOf(':'))
+  const image = await getSandboxImage({image: {tagName}, base, name})
+
+  expect(image.tagName).toMatch(new RegExp(`^${name}:sandbox-[a-f0-9]{16}$`))
+  expect(buildImageFromDockerfile).toHaveBeenCalledOnce()
+  const [dockerfile, options] = vi.mocked(buildImageFromDockerfile).mock.calls[0]!
+  expect(options.buildargs).toEqual({
+    BASE_IMAGE: tagName,
+    TOOLS_IMAGE: 'agent-eval/tools:test',
+  })
+  expect(dockerfile).toContain('COPY --from=tools /opt/agent-eval /opt/agent-eval')
+  expect(dockerfile).not.toContain(SANDBOX_BASE_LABEL)
 })
 
 test('rebuilds a sandbox image after it is removed', async () => {
-  const image = await getSandboxImageBuild({baseImage: 'agent-eval/scenarios/removed:test'})
-  await removeSandboxImageBuild({baseImage: 'agent-eval/scenarios/removed:test'})
+  const options = {
+    image: {tagName: 'agent-eval/scenarios/removed:test'},
+    base: await getSandboxBaseImage({baseImage: 'node:24-slim'}),
+    name: 'agent-eval/scenarios/removed',
+  }
+  const image = await getSandboxImage(options)
+  await removeSandboxImage(image)
   vi.mocked(buildImageFromDockerfile).mockClear()
 
-  await expect(getSandboxImageBuild({baseImage: 'agent-eval/scenarios/removed:test'})).resolves.toEqual(image)
+  await expect(getSandboxImage(options)).resolves.toEqual(image)
 
   expect(removeImage).toHaveBeenCalledExactlyOnceWith(image)
   expect(buildImageFromDockerfile).toHaveBeenCalledOnce()
+})
+
+test('adds sandbox layers without checking labels when the image does not use a sandbox base', async () => {
+  const image = await getSandboxImage({
+    image: {tagName: 'agent-eval/scenarios/legacy:test'},
+    name: 'agent-eval/scenarios/legacy',
+  })
+
+  expect(image.tagName).toMatch(/^agent-eval\/scenarios\/legacy:sandbox-[a-f0-9]{16}$/)
+  expect(getImageLabels).not.toHaveBeenCalled()
+  expect(buildImageFromDockerfile).toHaveBeenCalledOnce()
+})
+
+test('builds the sandbox base again after a failed build', async () => {
+  const failure = new Error('Build failed')
+  vi.mocked(buildImageFromDockerfile).mockRejectedValueOnce(failure)
+
+  await expect(getSandboxBaseImage({baseImage: 'node:22-slim'})).rejects.toBe(failure)
+  const base = await getSandboxBaseImage({baseImage: 'node:22-slim'})
+
+  expect(buildImageFromDockerfile).toHaveBeenCalledTimes(2)
+  expect(base.tagName).toMatch(/^agent-eval\/sandbox-base:[a-f0-9]{16}$/)
 })

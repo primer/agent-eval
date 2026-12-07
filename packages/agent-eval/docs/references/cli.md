@@ -25,7 +25,7 @@ Image commands require Docker but not a Copilot token.
 | `experiment plan run`           | Execute a saved experiment plan               |
 | `experiment merge`              | Merge experiment shard results                |
 | `scenario run <name>`           | Run one scenario                              |
-| `scenario image build <name>`   | Build a scenario workspace image              |
+| `scenario image build <name>`   | Build a scenario sandbox image                |
 | `scenario image clean [name]`   | Remove local agent-eval images                |
 | `ui`                            | Start the unstable UI (requires `ui-command`) |
 
@@ -119,15 +119,15 @@ npx agent-eval scenario image clean 001-labels
 ```
 
 Build uses the scenario's `image` configuration or the default image. It builds
-the starting workspace, not the final sandbox with Copilot tools. It does not
-run setup callbacks, the agent, checks, or judges. Evaluation runs build images
+the shared sandbox base and the scenario image that trials run in, including
+Copilot tools. It does not run setup callbacks, the agent, checks, or judges. Evaluation runs build images
 automatically under run-specific tags and remove them after each scenario's
-last trial finishes. They keep manual builds and images from other runs;
-manual builds are optional.
+last trial finishes. They keep manual builds, images from other runs, and the
+shared sandbox base; manual builds are optional.
 
 Named cleanup targets local images tagged `agent-eval/scenarios/<name>:`,
 including older builds. **Omitting the name also targets all local agent-eval
-scenario, sandbox, and tools images across projects.** Cleanup accepts
+scenario, sandbox, sandbox base, and tools images across projects.** Cleanup accepts
 `--scenarios` but does not use it to restrict removal. It forces image removal
 but does not stop running containers.
 

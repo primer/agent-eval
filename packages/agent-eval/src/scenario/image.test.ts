@@ -2,10 +2,11 @@ import path from 'node:path'
 import {Readable} from 'node:stream'
 import {pipeline} from 'node:stream/promises'
 import {afterEach, expect, test, vi} from 'vitest'
-import {buildImage, getImageReference} from '../docker'
+import {buildImage, getImageReference, removeImage} from '../docker'
 import {VirtualHost} from '../host'
 import {DEFAULT_DOCKER_IMAGE} from '../sandbox/constants'
-import {buildScenarioImage, type Scenario} from './scenario'
+import {getSandboxBaseImage, getSandboxImage, removeSandboxImage} from '../sandbox/images/sandbox'
+import {buildScenarioImage, removeScenarioImage, type Scenario} from './scenario'
 
 vi.mock('../docker', async importOriginal => {
   const original = await importOriginal<typeof import('../docker')>()
@@ -15,6 +16,19 @@ vi.mock('../docker', async importOriginal => {
       await Readable.from(_context).toArray()
       return {tagName: options.t}
     }),
+    removeImage: vi.fn<typeof original.removeImage>(async () => {}),
+  }
+})
+
+vi.mock('../sandbox/images/sandbox', () => {
+  return {
+    getSandboxBaseImage: vi.fn(async ({baseImage}: {baseImage: string}) => {
+      return {tagName: `agent-eval/sandbox-base:${baseImage}`}
+    }),
+    getSandboxImage: vi.fn(async ({image}: {image: {tagName: string}}) => {
+      return image
+    }),
+    removeSandboxImage: vi.fn(async () => {}),
   }
 })
 
@@ -52,8 +66,8 @@ test('scenario image archives use host files and exclude ignored paths', async (
     },
   })
 
-  await expect(host.fs.promises.readFile('/image-context/Dockerfile', 'utf8')).resolves.toContain(
-    `FROM ${DEFAULT_DOCKER_IMAGE}\n`,
+  await expect(host.fs.promises.readFile('/image-context/Dockerfile', 'utf8')).resolves.toBe(
+    `FROM agent-eval/sandbox-base:${DEFAULT_DOCKER_IMAGE}\n\nCOPY --chown=node:node . .\n`,
   )
   await expect(host.fs.promises.readFile('/image-context/.dockerignore', 'utf8')).resolves.toBe(
     'Dockerfile\n.dockerignore\n',
@@ -142,9 +156,41 @@ test('scenario images owned by a run use their own tag for the same contents', a
   expect(buildImage).toHaveBeenCalledTimes(3)
 })
 
-test('Build images pass build args and include them in the tag only when set', async () => {
+test('Reference images copy scenario files onto a sandbox base built from the referenced image', async () => {
   const host = VirtualHost.create({
-    '/scenarios/example/Dockerfile': 'FROM node:26-slim\nARG NPM_REGISTRY\n',
+    '/scenarios/example/package.json': '{"name":"example"}',
+  })
+  vi.mocked(buildImage).mockImplementationOnce(async (context, options) => {
+    await pipeline(context, host.archive.extract('/image-context'))
+    return {tagName: options.t}
+  })
+
+  const image = await buildScenarioImage({
+    host,
+    scenario: {
+      id: 'example',
+      directory: '/scenarios/example',
+      prompt: 'Update the example',
+      tags: [],
+      checks: [],
+      judges: [],
+      image: {type: 'Reference', name: 'node:24-slim'},
+    },
+  })
+
+  await expect(host.fs.promises.readFile('/image-context/Dockerfile', 'utf8')).resolves.toBe(
+    'FROM agent-eval/sandbox-base:node:24-slim\n\nCOPY --chown=node:node . .\n',
+  )
+  expect(getSandboxImage).toHaveBeenCalledWith({
+    image,
+    base: {tagName: 'agent-eval/sandbox-base:node:24-slim'},
+    name: 'agent-eval/scenarios/example',
+  })
+})
+
+test('Build images receive the default sandbox base and user build args, and include them in the tag', async () => {
+  const host = VirtualHost.create({
+    '/scenarios/example/Dockerfile': 'ARG AGENT_EVAL_BASE_IMAGE\nFROM ${AGENT_EVAL_BASE_IMAGE}\nARG NPM_REGISTRY\n',
   })
   const createScenario = (args: Record<string, string>): Scenario => {
     return {
@@ -162,8 +208,8 @@ test('Build images pass build args and include them in the tag only when set', a
       },
     }
   }
+  const base = `agent-eval/sandbox-base:${DEFAULT_DOCKER_IMAGE}`
 
-  const withoutArgs = await buildScenarioImage({host, scenario: createScenario({})})
   const first = await buildScenarioImage({host, scenario: createScenario({NPM_REGISTRY: 'http://localhost:4873/'})})
   const second = await buildScenarioImage({host, scenario: createScenario({NPM_REGISTRY: 'http://localhost:4874/'})})
 
@@ -172,16 +218,128 @@ test('Build images pass build args and include them in the tag only when set', a
       return options
     }),
   ).toEqual([
-    {t: withoutArgs.tagName},
-    {buildargs: {NPM_REGISTRY: 'http://localhost:4873/'}, t: first.tagName},
-    {buildargs: {NPM_REGISTRY: 'http://localhost:4874/'}, t: second.tagName},
+    {buildargs: {AGENT_EVAL_BASE_IMAGE: base, NPM_REGISTRY: 'http://localhost:4873/'}, t: first.tagName},
+    {buildargs: {AGENT_EVAL_BASE_IMAGE: base, NPM_REGISTRY: 'http://localhost:4874/'}, t: second.tagName},
   ])
-  expect(new Set([withoutArgs.tagName, first.tagName, second.tagName]).size).toBe(3)
-  expect(withoutArgs.tagName).toBe(
+  expect(first.tagName).not.toBe(second.tagName)
+  expect(first.tagName).toBe(
     getImageReference({
       name: 'agent-eval/scenarios/example',
-      dockerfile: 'FROM node:26-slim\nARG NPM_REGISTRY\n',
+      dockerfile: 'ARG AGENT_EVAL_BASE_IMAGE\nFROM ${AGENT_EVAL_BASE_IMAGE}\nARG NPM_REGISTRY\n',
       context: '/scenarios/example',
+      buildargs: {AGENT_EVAL_BASE_IMAGE: base, NPM_REGISTRY: 'http://localhost:4873/'},
     }),
   )
+})
+
+test('removing a scenario image removes added sandbox layers first and keeps the sandbox base', async () => {
+  const host = VirtualHost.create({
+    '/scenarios/example/Dockerfile': 'FROM node:26-slim\n',
+  })
+  const calls: Array<string> = []
+  vi.mocked(removeSandboxImage).mockImplementationOnce(async image => {
+    calls.push(image.tagName)
+  })
+  vi.mocked(removeImage).mockImplementationOnce(async image => {
+    calls.push(image.tagName)
+  })
+  vi.mocked(getSandboxImage).mockImplementationOnce(async ({image}) => {
+    return {
+      ...image,
+      tagName: `${image.tagName}-sandbox`,
+    } as Awaited<ReturnType<typeof getSandboxImage>>
+  })
+
+  const sandboxImage = await buildScenarioImage({
+    host,
+    run: 'a1b2c3d4',
+    scenario: {
+      id: 'example',
+      directory: '/scenarios/example',
+      prompt: 'Update the example',
+      tags: [],
+      checks: [],
+      judges: [],
+      image: {
+        type: 'Build',
+        dockerfile: '/scenarios/example/Dockerfile',
+        context: '/scenarios/example',
+        args: {},
+      },
+    },
+  })
+  await removeScenarioImage(sandboxImage)
+
+  expect(calls).toEqual([sandboxImage.tagName, sandboxImage.tagName.replace(/-sandbox$/, '')])
+})
+
+test('Build images that do not use the sandbox base skip building it', async () => {
+  const host = VirtualHost.create({
+    '/scenarios/example/Dockerfile': 'FROM node:26-slim\nARG NPM_REGISTRY\n',
+  })
+
+  const image = await buildScenarioImage({
+    host,
+    scenario: {
+      id: 'example',
+      directory: '/scenarios/example',
+      prompt: 'Update the example',
+      tags: [],
+      checks: [],
+      judges: [],
+      image: {
+        type: 'Build',
+        dockerfile: '/scenarios/example/Dockerfile',
+        context: '/scenarios/example',
+        args: {
+          NPM_REGISTRY: 'http://localhost:4873/',
+        },
+      },
+    },
+  })
+
+  expect(getSandboxBaseImage).not.toHaveBeenCalled()
+  expect(vi.mocked(buildImage).mock.calls[0]![1]).toEqual({
+    buildargs: {
+      NPM_REGISTRY: 'http://localhost:4873/',
+    },
+    t: image.tagName,
+  })
+  expect(getSandboxImage).toHaveBeenCalledWith({
+    image,
+    base: undefined,
+    name: 'agent-eval/scenarios/example',
+  })
+})
+
+test('removes the scenario image if adding sandbox layers fails without masking the original error', async () => {
+  const host = VirtualHost.create({
+    '/scenarios/example/Dockerfile': 'FROM node:26-slim\n',
+  })
+  const sandboxFailure = new Error('Failed to add sandbox layers')
+  const cleanupFailure = new Error('Failed to remove scenario image')
+  vi.mocked(getSandboxImage).mockRejectedValueOnce(sandboxFailure)
+  vi.mocked(removeImage).mockRejectedValueOnce(cleanupFailure)
+
+  await expect(
+    buildScenarioImage({
+      host,
+      scenario: {
+        id: 'example',
+        directory: '/scenarios/example',
+        prompt: 'Update the example',
+        tags: [],
+        checks: [],
+        judges: [],
+        image: {
+          type: 'Build',
+          dockerfile: '/scenarios/example/Dockerfile',
+          context: '/scenarios/example',
+          args: {},
+        },
+      },
+    }),
+  ).rejects.toBe(sandboxFailure)
+
+  expect(removeImage).toHaveBeenCalledWith({tagName: expect.stringMatching(/^agent-eval\/scenarios\/example:/)})
 })

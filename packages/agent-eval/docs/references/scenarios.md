@@ -103,8 +103,34 @@ export default defineConfig({
 
 Dockerfile and context paths accept absolute paths or paths relative to the
 scenario directory. `context` defaults to `.`. With an image reference, the
-harness copies the scenario files into `/home/sandbox/workspace`. With a
-Dockerfile, copy the project to that location yourself.
+harness builds the sandbox on that image and copies the scenario files into
+`/home/sandbox/workspace`. With a Dockerfile, copy the project to that location
+yourself.
+
+Build from `AGENT_EVAL_BASE_IMAGE` so scenarios share the sandbox layers (Copilot
+tools, Chromium, mise, and the `node` user setup). agent-eval sets this build
+arg for every Dockerfile build and reserves the name in `args`. The base sets
+`WORKDIR /home/sandbox/workspace` and ends as `USER node`. Switch to
+`USER root` for system packages, then back to `USER node`:
+
+```dockerfile
+ARG AGENT_EVAL_BASE_IMAGE
+FROM ${AGENT_EVAL_BASE_IMAGE}
+
+USER root
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends jq \
+  && rm -rf /var/lib/apt/lists/*
+USER node
+
+COPY --chown=node:node . .
+RUN npm install
+```
+
+Images built from another base still work: agent-eval adds the sandbox layers
+on top of them, which uses more disk space per scenario. Those layers are
+tagged under the scenario's image name, so `scenario image clean <name>`
+removes them too.
 
 `args` passes Docker build args to a Dockerfile build. Entries with
 `undefined` values are omitted. Declare each arg with `ARG` in the stages
@@ -120,8 +146,10 @@ image: {
 ```
 
 ```dockerfile
-FROM node:26-slim
+ARG AGENT_EVAL_BASE_IMAGE
+FROM ${AGENT_EVAL_BASE_IMAGE}
 ARG npm_config_registry
+COPY --chown=node:node . .
 RUN npm install
 ```
 
@@ -129,7 +157,7 @@ Setting `image` disables default scenario setup. Prepare dependencies and build
 the project in the Dockerfile or an explicit scenario `setup` callback.
 An explicit `setup` also replaces default setup when `image` is omitted.
 
-The sandbox adds Copilot tools to the resulting image and currently requires
+Image references and Dockerfiles not built from `AGENT_EVAL_BASE_IMAGE` require
 a Debian-compatible base with `apt-get`, npm, and a `node` user and group with
 UID/GID `1000`. Use a Debian-based official Node.js image, not Alpine. The
 `copilot-sdk` runner uses the image's `node`, which must be Node.js
@@ -154,7 +182,7 @@ knowledge in [treatment setup](treatments.md).
 
 ## Run
 
-Optionally build the starting workspace image before an evaluation, without
+Optionally build the scenario's sandbox image before an evaluation, without
 running setup callbacks or an agent:
 
 ```sh

@@ -43,7 +43,7 @@ import {VirtualSandbox} from './virtual'
 import {resolveContainerPath} from './path'
 import {debug, info} from '../logger'
 import {createContainer, removeContainer, exec, type RunningContainer} from '../docker'
-import {getSandboxImageBuild} from './images/sandbox'
+import {getSandboxBaseImage} from './images/sandbox'
 import {globInContainer} from './glob'
 
 const DEFAULT_MCP_CONFIG: McpConfigFile = {
@@ -52,9 +52,11 @@ const DEFAULT_MCP_CONFIG: McpConfigFile = {
 
 class SystemSandbox implements Sandbox {
   static async create(options: SandboxCreateOptions = {}) {
-    const sandboxImage = await getSandboxImageBuild({
-      baseImage: options.dockerImage?.tagName ?? DEFAULT_DOCKER_IMAGE,
-    })
+    const sandboxImage =
+      options.dockerImage ??
+      (await getSandboxBaseImage({
+        baseImage: DEFAULT_DOCKER_IMAGE,
+      }))
 
     info('Creating container: %s', sandboxImage.tagName)
     const container = await createContainer({

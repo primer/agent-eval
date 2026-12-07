@@ -142,6 +142,20 @@ describe('parseScenarioConfig', () => {
     expect(config.image).toEqual(expected)
   })
 
+  test('rejects image args that set the agent-eval base image', () => {
+    expect(() => {
+      defineConfig({
+        prompt: 'Create a page',
+        image: {
+          dockerfile: 'Dockerfile',
+          args: {
+            AGENT_EVAL_BASE_IMAGE: 'node:26-slim',
+          },
+        },
+      })
+    }).toThrow(/AGENT_EVAL_BASE_IMAGE is provided by agent-eval/)
+  })
+
   test('preserves callable checks and their results across defineConfig and parsing', async () => {
     const host = VirtualHost.create()
     const input = defineConfig({

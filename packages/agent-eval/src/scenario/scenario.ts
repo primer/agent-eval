@@ -4,11 +4,11 @@ import {CheckSchema, type Check} from '../check'
 import {JudgeSchema, type Judge} from '../judge'
 import {isPathInside} from '../path'
 import {DefaultHost, type Host} from '../host'
-import {info} from '../logger'
+import {info, warn} from '../logger'
 import {TreatmentSetupSchema, type TreatmentSetup} from '../treatment'
-import {DEFAULT_DOCKER_IMAGE, NODE_USER} from '../sandbox/constants'
+import {BASE_IMAGE_BUILD_ARG, DEFAULT_DOCKER_IMAGE, NODE_USER} from '../sandbox/constants'
+import {getSandboxBaseImage, getSandboxImage, removeSandboxImage, type SandboxImage} from '../sandbox/images/sandbox'
 import {buildImage, getImageReference, removeImage, type ImageBuild} from '../docker'
-import {removeSandboxImageBuild} from '../sandbox/images/sandbox'
 import {parsePackageManager} from './package-manager'
 
 const PackageJsonSchema = z.object({
@@ -108,39 +108,69 @@ type BuildScenarioImageOptions = {
   run?: string
 }
 
-const DEFAULT_DOCKERFILE = `FROM ${DEFAULT_DOCKER_IMAGE}
-
-RUN apt-get update \\
-  && apt-get install -y --no-install-recommends ca-certificates chromium curl git \\
-  && rm -rf /var/lib/apt/lists/*
-
-RUN mkdir -p /home/sandbox/workspace
-WORKDIR /home/sandbox/workspace
-
-COPY . .
-`
-
-async function getDockerfileContents(host: Host, scenario: Scenario): Promise<string> {
-  if (scenario.image.type === 'Default') {
-    return DEFAULT_DOCKERFILE
-  }
-
-  if (scenario.image.type === 'Reference') {
-    return `FROM ${scenario.image.name}
-
-      RUN mkdir -p /home/sandbox/workspace
-      WORKDIR /home/sandbox/workspace
-
-      COPY . .
-    `
-  }
-
-  return await host.fs.promises.readFile(scenario.image.dockerfile, 'utf8')
+type ScenarioDockerfile = {
+  contents: string
+  /**
+   * The sandbox base the Dockerfile builds from, when it uses one.
+   */
+  base?: SandboxImage
 }
 
-const pendingScenarioBuilds = new WeakMap<Scenario, Map<string | undefined, Promise<ImageBuild>>>()
+async function getScenarioDockerfile(host: Host, scenario: Scenario): Promise<ScenarioDockerfile> {
+  if (scenario.image.type === 'Build') {
+    const contents = await host.fs.promises.readFile(scenario.image.dockerfile, 'utf8')
+    if (!contents.includes(BASE_IMAGE_BUILD_ARG)) {
+      return {
+        contents,
+      }
+    }
 
-async function buildScenarioImage({host = DefaultHost, scenario, run}: BuildScenarioImageOptions): Promise<ImageBuild> {
+    return {
+      contents,
+      base: await getSandboxBaseImage({
+        baseImage: DEFAULT_DOCKER_IMAGE,
+      }),
+    }
+  }
+
+  const base = await getSandboxBaseImage({
+    baseImage: getBaseImage(scenario),
+  })
+  return {
+    contents: `FROM ${base.tagName}
+
+COPY --chown=node:node . .
+`,
+    base,
+  }
+}
+
+function getBaseImage(scenario: Scenario): string {
+  if (scenario.image.type === 'Reference') {
+    return scenario.image.name
+  }
+
+  return DEFAULT_DOCKER_IMAGE
+}
+
+const pendingScenarioBuilds = new WeakMap<Scenario, Map<string | undefined, Promise<SandboxImage>>>()
+
+/**
+ * The scenario image that each sandbox image returned by `buildScenarioImage`
+ * was created from, so that both can be removed together.
+ */
+const scenarioImages = new WeakMap<SandboxImage, ImageBuild>()
+
+/**
+ * Builds the image used to create sandboxes for a scenario. Default and
+ * Reference images, and Dockerfiles built from the sandbox base, are used
+ * directly. Other Dockerfile images get the sandbox layers added on top.
+ */
+async function buildScenarioImage({
+  host = DefaultHost,
+  scenario,
+  run,
+}: BuildScenarioImageOptions): Promise<SandboxImage> {
   let pendingRunBuilds = pendingScenarioBuilds.get(scenario)
   if (!pendingRunBuilds) {
     pendingRunBuilds = new Map()
@@ -153,12 +183,22 @@ async function buildScenarioImage({host = DefaultHost, scenario, run}: BuildScen
   }
 
   const build = async () => {
-    const dockerfileContents = await getDockerfileContents(host, scenario)
+    const {contents: dockerfileContents, base} = await getScenarioDockerfile(host, scenario)
     const contextDirectory = scenario.image.type === 'Build' ? scenario.image.context : scenario.directory
-    const buildargs = scenario.image.type === 'Build' ? scenario.image.args : {}
-    const hasBuildArgs = Object.keys(buildargs).length > 0
+    const buildargs =
+      scenario.image.type === 'Build'
+        ? {
+            ...scenario.image.args,
+            ...(base === undefined
+              ? {}
+              : {
+                  [BASE_IMAGE_BUILD_ARG]: base.tagName,
+                }),
+          }
+        : undefined
+    const imageName = `agent-eval/scenarios/${scenario.id}`
     const imageTag = getImageReference({
-      name: `agent-eval/scenarios/${scenario.id}`,
+      name: imageName,
       dockerfile: dockerfileContents,
       context: path.resolve(contextDirectory),
       buildargs,
@@ -192,16 +232,40 @@ async function buildScenarioImage({host = DefaultHost, scenario, run}: BuildScen
       },
     })
 
-    if (hasBuildArgs) {
-      return await buildImage(context, {
-        buildargs: {...buildargs},
-        t: imageTag,
-      })
-    }
+    const image = await buildImage(
+      context,
+      buildargs === undefined
+        ? {
+            t: imageTag,
+          }
+        : {
+            buildargs,
+            t: imageTag,
+          },
+    )
 
-    return await buildImage(context, {
-      t: imageTag,
-    })
+    try {
+      const sandboxImage = await getSandboxImage({
+        image,
+        base,
+        name: imageName,
+      })
+      scenarioImages.set(sandboxImage, image)
+
+      return sandboxImage
+    } catch (error) {
+      try {
+        await removeImage(image)
+      } catch (cleanupError) {
+        warn(
+          {err: cleanupError},
+          'Failed to remove scenario image after sandbox augmentation failed: %s',
+          image.tagName,
+        )
+      }
+
+      throw error
+    }
   }
   const promise = build()
 
@@ -213,13 +277,17 @@ async function buildScenarioImage({host = DefaultHost, scenario, run}: BuildScen
 }
 
 /**
- * Removes a scenario image and the sandbox image built from it. Remove the
- * sandbox image first since it depends on the scenario image.
+ * Removes a sandbox image returned by `buildScenarioImage` and the scenario
+ * image it was created from. Sandbox layers added on top of the scenario image
+ * are removed first since they depend on it. The shared sandbox base is kept.
  */
-async function removeScenarioImage(image: ImageBuild): Promise<void> {
-  await removeSandboxImageBuild({
-    baseImage: image.tagName,
-  })
+async function removeScenarioImage(sandboxImage: SandboxImage): Promise<void> {
+  const image = scenarioImages.get(sandboxImage) ?? sandboxImage
+  scenarioImages.delete(sandboxImage)
+
+  if (image.tagName !== sandboxImage.tagName) {
+    await removeSandboxImage(sandboxImage)
+  }
   await removeImage(image)
 }
 

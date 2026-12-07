@@ -1,8 +1,6 @@
-FROM node:26.5.0-slim
+ARG AGENT_EVAL_BASE_IMAGE
+FROM ${AGENT_EVAL_BASE_IMAGE}
 
-RUN mkdir -p /home/sandbox/workspace
-WORKDIR /home/sandbox/workspace
-
-COPY . .
+COPY --chown=node:node . .
 RUN npm pkg delete devDependencies.@primer/agent-eval \
   && npm install

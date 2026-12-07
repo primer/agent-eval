@@ -67,7 +67,13 @@ const DEFAULT_NODE_VERSION = '26.10.0'
  */
 const DEFAULT_DOCKER_IMAGE = `node:${DEFAULT_NODE_VERSION}-slim`
 
+/**
+ * Build arg that provides the shared sandbox base image to scenario Dockerfiles
+ */
+const BASE_IMAGE_BUILD_ARG = 'AGENT_EVAL_BASE_IMAGE'
+
 export {
+  BASE_IMAGE_BUILD_ARG,
   AGENT_BROWSER_DIR,
   AGENT_INSTRUCTIONS_PATH,
   AGENTS_DIR,

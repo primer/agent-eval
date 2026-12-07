@@ -179,7 +179,7 @@ export default defineConfig({
 })
 ```
 
-You can also write this as `image: {name: 'node:26-slim'}`. Agent-eval copies the scenario files into `/home/sandbox/workspace` on top of that image.
+You can also write this as `image: {name: 'node:26-slim'}`. Agent-eval builds its sandbox on that image and copies the scenario files into `/home/sandbox/workspace`.
 
 #### Build from a Dockerfile
 
@@ -199,17 +199,18 @@ export default defineConfig({
 
 Both paths are resolved relative to the scenario directory. Absolute paths are also supported. The build context defaults to the scenario directory when `context` is omitted.
 
-Your Dockerfile is responsible for copying the project into `/home/sandbox/workspace` and preparing it for the agent:
+Your Dockerfile is responsible for copying the project into `/home/sandbox/workspace` and preparing it for the agent. Build from the `AGENT_EVAL_BASE_IMAGE` build arg so every scenario shares the same sandbox layers:
 
 ```dockerfile
-FROM node:26-slim
+ARG AGENT_EVAL_BASE_IMAGE
+FROM ${AGENT_EVAL_BASE_IMAGE}
 
-WORKDIR /home/sandbox/workspace
-
-COPY . .
+COPY --chown=node:node . .
 RUN npm install \
     && npm run build --if-present
 ```
+
+Agent-eval sets `AGENT_EVAL_BASE_IMAGE` for every Dockerfile build, so you cannot set it in `args`. The base image already uses `/home/sandbox/workspace` as its working directory and runs as the `node` user. Switch to `USER root` to install system packages, then back to `USER node`.
 
 Use `args` to pass Docker build args. Entries with `undefined` values are omitted, so you can forward optional environment variables. Declare each arg with `ARG` in the stages that use it. Build args are part of the image tag, so different values build different images:
 
@@ -226,7 +227,8 @@ export default defineConfig({
 ```
 
 ```dockerfile
-FROM node:26-slim
+ARG AGENT_EVAL_BASE_IMAGE
+FROM ${AGENT_EVAL_BASE_IMAGE}
 ARG npm_config_registry
 ```
 
@@ -236,7 +238,7 @@ Files declared in a check's or judge's `files` option are excluded from the buil
 
 Setting `image` disables the default scenario setup. Install dependencies and build the starting project in your Dockerfile or in a scenario `setup` callback. An explicit `setup` callback also replaces the default setup when `image` is omitted.
 
-Agent-eval adds its Copilot tools and sandbox configuration on top of the scenario image. The current sandbox expects a Debian-compatible base with `apt-get`, npm, and a `node` user and group with UID/GID `1000`. The `copilot-sdk` runner uses the image's `node`, which must be Node.js `^20.19.0 || >=22.12.0`. It also installs Corepack for pnpm or Yarn selected through `package.json`. The Debian-based official Node.js images are a starting point; Alpine images are not supported by this setup.
+Images built from `AGENT_EVAL_BASE_IMAGE`, image references, and the default image all share one sandbox base per Node.js image. For a Dockerfile that uses another base, agent-eval adds its Copilot tools and sandbox configuration on top of the scenario image, which uses more disk space for each scenario. The sandbox expects a Debian-compatible base with `apt-get`, npm, and a `node` user and group with UID/GID `1000`. The `copilot-sdk` runner uses the image's `node`, which must be Node.js `^20.19.0 || >=22.12.0`. It also installs Corepack for pnpm or Yarn selected through `package.json`. The Debian-based official Node.js images are a starting point; Alpine images are not supported by this setup.
 
 ## Verify the criterion
 
@@ -264,9 +266,9 @@ Build a scenario's image without running the agent, checks, or judges:
 agent-eval scenario image build 001-agent-scenario
 ```
 
-The command uses the scenario's `image` configuration, or the default image when none is configured. It builds the starting workspace image, not the final sandbox with Copilot tools, and does not run scenario `setup` callbacks.
+The command uses the scenario's `image` configuration, or the default image when none is configured. It builds the shared sandbox base and the scenario image that trials run in, and does not run scenario `setup` callbacks.
 
-This is useful for checking a Dockerfile before starting an evaluation. Evaluation runs build the scenario image automatically, so this is an optional step. To limit disk usage, each evaluation run tags the images it builds and removes them after each scenario's last trial finishes. Images built with this command, or by other runs, are kept.
+This is useful for checking a Dockerfile before starting an evaluation. Evaluation runs build the scenario image automatically, so this is an optional step. To limit disk usage, each evaluation run tags the images it builds and removes them after each scenario's last trial finishes. Images built with this command or by other runs, and the shared sandbox base, are kept.
 
 To build a scenario from another directory:
 
@@ -290,7 +292,7 @@ To clean up agent-eval images more broadly, omit the scenario name:
 agent-eval scenario image clean
 ```
 
-**This targets local scenario, sandbox, and shared tools images across projects.** Cleanup is based on image tags, not the scenarios directory, so `--scenarios` does not limit its scope. Prefer the named command when you only want to clean up one scenario.
+**This targets local scenario, sandbox, sandbox base, and shared tools images across projects.** Cleanup is based on image tags, not the scenarios directory, so `--scenarios` does not limit its scope. Prefer the named command when you only want to clean up one scenario.
 
 ### Requirements and help
 

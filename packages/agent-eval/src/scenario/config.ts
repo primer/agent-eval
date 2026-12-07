@@ -4,6 +4,7 @@ import {CheckConfigSchema} from '../check'
 import {JudgeConfigSchema} from '../judge'
 import type {Host} from '../host'
 import {TreatmentSetupSchema} from '../treatment'
+import {BASE_IMAGE_BUILD_ARG} from '../sandbox/constants'
 
 const InlineScenarioConfigSchema = z.strictObject({
   name: z.optional(z.string()),
@@ -50,7 +51,19 @@ const DockerImageConfigInputSchema = z.pipe(
       z.object({
         dockerfile: z.string(),
         context: z._default(z.string(), '.'),
-        args: z._default(z.record(z.string(), z.optional(z.string())), {}),
+        args: z._default(
+          z.record(z.string(), z.optional(z.string())).check(
+            z.refine(
+              args => {
+                return !Object.hasOwn(args, BASE_IMAGE_BUILD_ARG)
+              },
+              {
+                message: `${BASE_IMAGE_BUILD_ARG} is provided by agent-eval and cannot be set in image args`,
+              },
+            ),
+          ),
+          {},
+        ),
       }),
     ]),
   ),

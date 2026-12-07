@@ -1,7 +1,7 @@
 import type {GlobOptions} from 'glob/raw'
-import type {ImageBuild} from '../docker'
 import type {Host} from '../host'
 import type {McpServerConfig} from '../mcp-config'
+import type {SandboxImage} from './images/sandbox'
 
 type RunOptions = {
   env?: Record<string, string>
@@ -24,7 +24,7 @@ type CommandResult = {
 }
 
 type SandboxCreateOptions = {
-  dockerImage?: ImageBuild
+  dockerImage?: SandboxImage
   host?: Host
 }
 

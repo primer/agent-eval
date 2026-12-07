@@ -1,13 +1,14 @@
-import {getImageReference, buildImageFromDockerfile, removeImage, type ImageBuild} from '../../docker'
+import {buildImageFromDockerfile, getImageLabels, getImageReference, removeImage, type ImageBuild} from '../../docker'
+import {debug, info} from '../../logger'
 import {getToolsImageBuild} from './tools'
 
-const DOCKERFILE = `ARG BASE_IMAGE
-ARG TOOLS_IMAGE
+/**
+ * Identifies images built from a shared sandbox base. The value is the base
+ * image reference, so outdated bases are not mistaken for the current one.
+ */
+const SANDBOX_BASE_LABEL = 'dev.primer.agent-eval.sandbox-base'
 
-FROM \${TOOLS_IMAGE} AS tools
-FROM \${BASE_IMAGE} AS base
-
-COPY --from=tools /opt/agent-eval /opt/agent-eval
+const SANDBOX_INSTRUCTIONS = `COPY --from=tools /opt/agent-eval /opt/agent-eval
 
 USER root
 
@@ -42,61 +43,137 @@ ENV PATH="/home/node/.npm-global/bin:\${PATH}"
 ENV MISE_BACKENDS_PNPM="aqua:pnpm/pnpm"
 ENV MISE_SYSTEM_CONFIG_FILE="/etc/mise/config.toml"
 
-FROM base AS sandbox
-
 WORKDIR /home/sandbox/workspace
 
 CMD ["sleep", "infinity"]
 `
 
-type GetSandboxImageBuildOptions = {
+const PREAMBLE = `ARG BASE_IMAGE
+ARG TOOLS_IMAGE
+
+FROM \${TOOLS_IMAGE} AS tools
+FROM \${BASE_IMAGE}
+`
+
+const BASE_DOCKERFILE = `${PREAMBLE}
+${SANDBOX_INSTRUCTIONS}
+ARG SANDBOX_BASE_IMAGE
+LABEL ${SANDBOX_BASE_LABEL}="\${SANDBOX_BASE_IMAGE}"
+`
+
+const FALLBACK_DOCKERFILE = `${PREAMBLE}
+${SANDBOX_INSTRUCTIONS}`
+
+const SANDBOX_IMAGE: unique symbol = Symbol('SANDBOX_IMAGE')
+
+/**
+ * An image with agent-eval tools, sandbox users, and configuration that can
+ * be used directly as a sandbox container.
+ */
+type SandboxImage = ImageBuild & {
+  readonly [SANDBOX_IMAGE]: true
+}
+
+function toSandboxImage(image: ImageBuild): SandboxImage {
+  return {
+    tagName: image.tagName,
+    [SANDBOX_IMAGE]: true,
+  }
+}
+
+const images: Map<string, Promise<SandboxImage>> = new Map()
+
+function buildOnce(reference: string, build: () => Promise<SandboxImage>): Promise<SandboxImage> {
+  const pending = images.get(reference)
+  if (pending) {
+    return pending
+  }
+
+  const promise = build()
+  images.set(reference, promise)
+  promise.catch(() => {
+    images.delete(reference)
+  })
+
+  return promise
+}
+
+type GetSandboxBaseImageOptions = {
   baseImage: string
 }
 
-const images: Map<string, ImageBuild> = new Map()
-const imagesByBaseImage: Map<string, ImageBuild> = new Map()
-
-async function getSandboxImageBuild({baseImage}: GetSandboxImageBuildOptions): Promise<ImageBuild> {
+/**
+ * Builds the shared sandbox base for a Node.js image once per process.
+ */
+async function getSandboxBaseImage({baseImage}: GetSandboxBaseImageOptions): Promise<SandboxImage> {
   const toolsImage = await getToolsImageBuild()
   const buildargs = {
     BASE_IMAGE: baseImage,
     TOOLS_IMAGE: toolsImage.tagName,
   }
   const reference = getImageReference({
-    name: 'agent-eval/sandbox',
-    dockerfile: DOCKERFILE,
+    name: 'agent-eval/sandbox-base',
+    dockerfile: BASE_DOCKERFILE,
     buildargs,
   })
 
-  if (images.has(reference)) {
-    return images.get(reference)!
-  }
-
-  const image = await buildImageFromDockerfile(DOCKERFILE, {
-    buildargs,
-    t: reference,
+  return buildOnce(reference, async () => {
+    info('Building sandbox base image: %s', reference)
+    const image = await buildImageFromDockerfile(BASE_DOCKERFILE, {
+      buildargs: {
+        ...buildargs,
+        SANDBOX_BASE_IMAGE: reference,
+      },
+      t: reference,
+    })
+    return toSandboxImage(image)
   })
+}
 
-  images.set(reference, image)
-  imagesByBaseImage.set(baseImage, image)
-
-  return image
+type GetSandboxImageOptions = {
+  image: ImageBuild
+  base: SandboxImage
 }
 
 /**
- * Removes the sandbox image built from `baseImage` in this process, if any, so
- * that later calls build it again instead of returning a removed image.
+ * Uses `image` directly when it was built from `base`. Otherwise, adds the
+ * sandbox layers on top of `image`.
  */
-async function removeSandboxImageBuild({baseImage}: GetSandboxImageBuildOptions): Promise<void> {
-  const image = imagesByBaseImage.get(baseImage)
-  if (!image) {
-    return
+async function getSandboxImage({image, base}: GetSandboxImageOptions): Promise<SandboxImage> {
+  const labels = await getImageLabels(image)
+  if (labels[SANDBOX_BASE_LABEL] === base.tagName) {
+    debug('Image %s is built from sandbox base %s', image.tagName, base.tagName)
+    return toSandboxImage(image)
   }
 
-  imagesByBaseImage.delete(baseImage)
-  images.delete(image.tagName)
+  const toolsImage = await getToolsImageBuild()
+  const buildargs = {
+    BASE_IMAGE: image.tagName,
+    TOOLS_IMAGE: toolsImage.tagName,
+  }
+  const reference = getImageReference({
+    name: 'agent-eval/sandbox',
+    dockerfile: FALLBACK_DOCKERFILE,
+    buildargs,
+  })
+  return buildOnce(reference, async () => {
+    info('Adding sandbox layers to %s. Build from AGENT_EVAL_BASE_IMAGE to share them across scenarios', image.tagName)
+    const sandboxImage = await buildImageFromDockerfile(FALLBACK_DOCKERFILE, {
+      buildargs,
+      t: reference,
+    })
+    return toSandboxImage(sandboxImage)
+  })
+}
 
+/**
+ * Removes a sandbox image built by `getSandboxImage` so that later calls build
+ * it again instead of returning a removed image.
+ */
+async function removeSandboxImage(image: SandboxImage): Promise<void> {
+  images.delete(image.tagName)
   await removeImage(image)
 }
 
-export {getSandboxImageBuild, removeSandboxImageBuild}
+export {SANDBOX_BASE_LABEL, getSandboxBaseImage, getSandboxImage, removeSandboxImage}
+export type {SandboxImage}

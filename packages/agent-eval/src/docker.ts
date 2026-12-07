@@ -80,6 +80,11 @@ async function buildImageFromDockerfile(dockerfile: string, options: ImageBuildO
   })
 }
 
+async function getImageLabels(image: ImageBuild): Promise<Readonly<Record<string, string>>> {
+  const info = await docker.getImage(image.tagName).inspect()
+  return info.Config.Labels ?? {}
+}
+
 type GetImageTagOptions = {
   dockerfile: string
   context?: string
@@ -355,6 +360,7 @@ export {
   buildImageFromDockerfile,
   removeImage,
   exec,
+  getImageLabels,
   getImageTag,
   getImageReference,
 }

@@ -20,9 +20,11 @@ from host-loaded configuration, package installs execute code, and the agent
 has broad command permissions inside the container.
 
 The default runtime provides Node.js, npm, mise, Git, Chromium, and Copilot tooling.
-A custom `--docker-image` must be a Debian-based Node image with npm, `apt-get`,
-and a `node` user; the harness layers its tools on top. The `copilot-sdk` runner
-uses the image's `node`, which must be Node.js `^20.19.0 || >=22.12.0`.
+Scenarios share one sandbox base per Node image. A custom scenario image must
+build from `AGENT_EVAL_BASE_IMAGE` or be a Debian-based Node image with npm,
+`apt-get`, and a `node` user; the harness layers its tools on top of the latter.
+The `copilot-sdk` runner uses the image's `node`, which must be Node.js
+`^20.19.0 || >=22.12.0`. See [Customize the image](scenarios.md#customize-the-image).
 
 ## Methods
 

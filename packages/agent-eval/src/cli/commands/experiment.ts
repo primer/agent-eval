@@ -13,6 +13,7 @@ import {DefaultHost as host} from '../../host'
 import {debug, info} from '../../logger'
 import {createPlanFromManifest, selectPlanTrials, runPlan} from '../../plan'
 import {parseShard} from '../../shard'
+import {createRunStore} from '../../storage'
 import {
   benchmarksOption,
   copilotConcurrencyOption,
@@ -23,6 +24,7 @@ import {
   getOutputPath,
   githubCopilotTokenOption,
   outputDirectoryOption,
+  storeDirectoryOption,
   scenariosOption,
   runnerFilterOption,
   shardOption,
@@ -41,6 +43,7 @@ const experimentCommand = defineCommand({
       },
       args: {
         'output-dir': outputDirectoryOption,
+        'store-dir': storeDirectoryOption,
       },
       async run({args}) {
         const outputDirectory = path.resolve(args['output-dir'])
@@ -61,6 +64,7 @@ const experimentCommand = defineCommand({
         await writeExperimentOutput({
           output,
           outputPath,
+          store: args['store-dir'] ? createRunStore({directory: args['store-dir']}) : undefined,
         })
 
         for (const [, outputFilePath] of outputs) {
@@ -145,6 +149,7 @@ const experimentCommand = defineCommand({
             'copilot-concurrency': copilotConcurrencyOption,
             'container-concurrency': containerConcurrencyOption,
             'output-dir': outputDirectoryOption,
+            'store-dir': storeDirectoryOption,
             'plan-path': {
               type: 'string',
               description: 'The path to the plan to run',
@@ -210,7 +215,11 @@ const experimentCommand = defineCommand({
               plan,
             })
             const output = createExperimentOutput({experiment: manifest.experiment, runPlanResult})
-            await writeExperimentOutput({output, outputPath})
+            await writeExperimentOutput({
+              output,
+              outputPath,
+              store: args['store-dir'] ? createRunStore({directory: args['store-dir']}) : undefined,
+            })
             process.stdout.write(`${createExperimentReport({experiment: manifest.experiment, runPlanResult})}\n`)
           },
         }),
@@ -232,6 +241,7 @@ const experimentCommand = defineCommand({
           required: true,
         },
         'output-dir': outputDirectoryOption,
+        'store-dir': storeDirectoryOption,
         scenarios: scenariosOption,
         token: githubCopilotTokenOption,
       },
@@ -277,6 +287,7 @@ const experimentCommand = defineCommand({
         await writeExperimentOutput({
           output,
           outputPath,
+          store: args['store-dir'] ? createRunStore({directory: args['store-dir']}) : undefined,
         })
         process.stdout.write(`${createExperimentReport({experiment, runPlanResult})}\n`)
       },

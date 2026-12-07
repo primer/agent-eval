@@ -18,8 +18,10 @@ import {
 } from '../trial/run'
 import type {Experiment} from './experiment'
 import type {ExperimentTrial} from './plan'
+import type {RunStore} from '../storage/store'
 
 const ExperimentTrialOutputSchema = z.object({
+  schemaVersion: z._default(z.literal(1), 1),
   agent: TrialAgentSchema,
   artifacts: TrialArtifactsSchema,
   capabilityId: z.optional(z.string()),
@@ -54,6 +56,7 @@ const TreatmentOutputSchema = z.pick(TreatmentSchema, {
 type TreatmentOutput = z.infer<typeof TreatmentOutputSchema>
 
 const ExperimentOutputFileSchema = z.object({
+  schemaVersion: z._default(z.literal(1), 1),
   id: z.string(),
   capabilities: z._default(
     z.record(z.string(), CapabilityOutputSchema).check(ctx => {
@@ -98,6 +101,10 @@ const ExperimentOutputFileSchema = z.object({
 })
 
 type ExperimentOutputFile = z.infer<typeof ExperimentOutputFileSchema>
+
+function parseExperimentOutputFile(json: unknown): ExperimentOutputFile {
+  return ExperimentOutputFileSchema.parse(json)
+}
 
 const ExperimentOutputFilesSchema = z
   .array(ExperimentOutputFileSchema)
@@ -233,6 +240,7 @@ function createExperimentOutput({experiment, runPlanResult}: CreateExperimentOut
     }
 
     result.trials.set(trial.id, {
+      schemaVersion: 1,
       agent: trialResult.agent,
       artifacts: trialResult.artifacts,
       ...(capability ? {capabilityId: capability.id} : {}),
@@ -252,7 +260,7 @@ function createExperimentOutput({experiment, runPlanResult}: CreateExperimentOut
 
 type MergeExperimentOutputFilesOptions = {
   host?: Host
-  outputs: Array<ExperimentOutputFile>
+  outputs: Array<z.input<typeof ExperimentOutputFileSchema>>
   outputDirectory: string
 }
 
@@ -299,9 +307,10 @@ type WriteExperimentOutputOptions = {
   host?: Host
   output: ExperimentOutput
   outputPath: string
+  store?: RunStore
 }
 
-async function writeExperimentOutput({host = DefaultHost, output, outputPath}: WriteExperimentOutputOptions) {
+async function writeExperimentOutput({host = DefaultHost, output, outputPath, store}: WriteExperimentOutputOptions) {
   const outputDirectory = path.dirname(outputPath)
   const trials = new Map<string, string>()
 
@@ -315,6 +324,7 @@ async function writeExperimentOutput({host = DefaultHost, output, outputPath}: W
   }
 
   const experimentFile: ExperimentOutputFile = {
+    schemaVersion: 1,
     id: output.id,
     capabilities: Object.fromEntries(output.capabilities),
     scenarios: Object.fromEntries(output.scenarios),
@@ -323,6 +333,9 @@ async function writeExperimentOutput({host = DefaultHost, output, outputPath}: W
   }
 
   await host.fs.promises.writeFile(outputPath, JSON.stringify(experimentFile, null, 2), 'utf-8')
+  if (store) {
+    await store.save({kind: 'experiment', output})
+  }
 }
 
 type ListExperimentOutputFilesOptions = {
@@ -359,9 +372,10 @@ export {
   ExperimentOutputFileSchema,
   ExperimentTrialOutputSchema,
   parseExperimentTrialOutput,
+  parseExperimentOutputFile,
   createExperimentOutput,
   listExperimentOutputFiles,
   mergeExperimentOutputFiles,
   writeExperimentOutput,
 }
-export type {ExperimentOutput, ExperimentTrialOutput}
+export type {ExperimentOutput, ExperimentOutputFile, ExperimentTrialOutput}

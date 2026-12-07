@@ -5,6 +5,7 @@ import {
   BenchmarkOutputFileSchema,
   mergeBenchmarkOutputFiles,
   parseBenchmarkTrialOutput,
+  parseBenchmarkOutputFile,
   type BenchmarkTrialOutput,
 } from './output'
 
@@ -49,7 +50,17 @@ test('parses legacy benchmark output with a required CLI runner', () => {
   const parsed = parseBenchmarkTrialOutput(trial, capabilities)
 
   expect(parsed.runner).toBe('copilot-cli')
+  expect(parsed.schemaVersion).toBe(1)
   expectTypeOf<BenchmarkTrialOutput['runner']>().toEqualTypeOf<CopilotRunner>()
+})
+
+test('parseBenchmarkOutputFile upgrades unversioned manifests to version 1', () => {
+  expect(parseBenchmarkOutputFile(createOutputFile()).schemaVersion).toBe(1)
+})
+
+test.each([0, 2, null])('benchmark parsers reject unsupported schema version %s', schemaVersion => {
+  expect(() => parseBenchmarkOutputFile({...createOutputFile(), schemaVersion})).toThrow()
+  expect(() => parseBenchmarkTrialOutput({...trial, schemaVersion}, capabilities)).toThrow()
 })
 
 test('preserves check annotations and locations in serialized benchmark trial output', () => {

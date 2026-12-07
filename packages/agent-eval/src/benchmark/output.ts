@@ -17,8 +17,10 @@ import type {Benchmark} from './benchmark'
 import {ModelVariantSchema} from '../model'
 import {DefaultHost, type Host} from '../host'
 import {resolveTrialArtifactsPath} from '../result-path'
+import type {RunStore} from '../storage/store'
 
 const BenchmarkTrialOutputSchema = z.object({
+  schemaVersion: z._default(z.literal(1), 1),
   agent: TrialAgentSchema,
   artifacts: TrialArtifactsSchema,
   capabilityId: z.string(),
@@ -70,6 +72,7 @@ const TreatmentOutputSchema = z.pick(TreatmentSchema, {
 type TreatmentOutput = z.infer<typeof TreatmentOutputSchema>
 
 const BenchmarkOutputFileSchema = z.object({
+  schemaVersion: z._default(z.literal(1), 1),
   id: z.string(),
   capabilities: z.record(z.string(), CapabilityOutputSchema).check(ctx => {
     for (const [key, capability] of Object.entries(ctx.value)) {
@@ -111,6 +114,10 @@ const BenchmarkOutputFileSchema = z.object({
 })
 
 type BenchmarkOutputFile = z.infer<typeof BenchmarkOutputFileSchema>
+
+function parseBenchmarkOutputFile(json: unknown): BenchmarkOutputFile {
+  return BenchmarkOutputFileSchema.parse(json)
+}
 
 const BenchmarkOutputFilesSchema = z
   .array(BenchmarkOutputFileSchema)
@@ -243,6 +250,7 @@ function createBenchmarkOutput({benchmark, runPlanResult}: CreateBenchmarkOutput
     }
 
     result.trials.set(trial.id, {
+      schemaVersion: 1,
       agent: trialResult.agent,
       artifacts: trialResult.artifacts,
       capabilityId: trial.capability.id,
@@ -262,7 +270,7 @@ function createBenchmarkOutput({benchmark, runPlanResult}: CreateBenchmarkOutput
 
 type MergeBenchmarkOutputFilesOptions = {
   host?: Host
-  outputs: Array<BenchmarkOutputFile>
+  outputs: Array<z.input<typeof BenchmarkOutputFileSchema>>
   outputDirectory: string
 }
 
@@ -319,9 +327,10 @@ type WriteBenchmarkOutputOptions = {
   host?: Host
   output: BenchmarkOutput
   outputPath: string
+  store?: RunStore
 }
 
-async function writeBenchmarkOutput({host = DefaultHost, output, outputPath}: WriteBenchmarkOutputOptions) {
+async function writeBenchmarkOutput({host = DefaultHost, output, outputPath, store}: WriteBenchmarkOutputOptions) {
   const outputDirectory = path.dirname(outputPath)
   const trials = new Map<string, string>()
   await host.fs.promises.mkdir(outputDirectory, {recursive: true})
@@ -329,6 +338,7 @@ async function writeBenchmarkOutput({host = DefaultHost, output, outputPath}: Wr
   for (const trial of output.trials.values()) {
     const trialFilePath = path.join(trial.artifacts.directory, `${trial.id}.json`)
     const trialFile: BenchmarkTrialOutput = {
+      schemaVersion: 1,
       agent: trial.agent,
       artifacts: trial.artifacts,
       capabilityId: trial.capabilityId,
@@ -348,6 +358,7 @@ async function writeBenchmarkOutput({host = DefaultHost, output, outputPath}: Wr
   }
 
   const benchmarkFile: BenchmarkOutputFile = {
+    schemaVersion: 1,
     id: output.id,
     capabilities: Object.fromEntries(output.capabilities),
     scenarios: Object.fromEntries(output.scenarios),
@@ -356,6 +367,9 @@ async function writeBenchmarkOutput({host = DefaultHost, output, outputPath}: Wr
   }
 
   await host.fs.promises.writeFile(outputPath, JSON.stringify(benchmarkFile, null, 2), 'utf-8')
+  if (store) {
+    await store.save({kind: 'benchmark', output})
+  }
 }
 
 type ListBenchmarkOutputFilesOptions = {
@@ -401,9 +415,10 @@ export {
   BenchmarkTrialOutputSchema,
   CapabilityOutputSchema,
   parseBenchmarkTrialOutput,
+  parseBenchmarkOutputFile,
   createBenchmarkOutput,
   listBenchmarkOutputFiles,
   mergeBenchmarkOutputFiles,
   writeBenchmarkOutput,
 }
-export type {BenchmarkOutput, BenchmarkTrialOutput, CapabilityOutput}
+export type {BenchmarkOutput, BenchmarkOutputFile, BenchmarkTrialOutput, CapabilityOutput}

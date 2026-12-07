@@ -11,6 +11,7 @@ import {
   listExperimentOutputFiles,
   mergeExperimentOutputFiles,
   parseExperimentTrialOutput,
+  parseExperimentOutputFile,
   writeExperimentOutput,
   type ExperimentTrialOutput,
 } from './output'
@@ -44,7 +45,17 @@ test('parses legacy experiment output with a required CLI runner', () => {
   const parsed = ExperimentTrialOutputSchema.parse(trial)
 
   expect(parsed.runner).toBe('copilot-cli')
+  expect(parsed.schemaVersion).toBe(1)
   expectTypeOf<ExperimentTrialOutput['runner']>().toEqualTypeOf<CopilotRunner>()
+})
+
+test('parseExperimentOutputFile upgrades unversioned manifests to version 1', () => {
+  expect(parseExperimentOutputFile(createOutputFile()).schemaVersion).toBe(1)
+})
+
+test.each([0, 2, null])('experiment parsers reject unsupported schema version %s', schemaVersion => {
+  expect(() => parseExperimentOutputFile({...createOutputFile(), schemaVersion})).toThrow()
+  expect(() => parseExperimentTrialOutput({...trial, schemaVersion}, new Map())).toThrow()
 })
 
 test('preserves check annotations and locations in serialized experiment trial output', () => {

@@ -5,7 +5,7 @@ import {afterEach, expect, test, vi} from 'vitest'
 import {buildImage, getImageReference, removeImage} from '../docker'
 import {VirtualHost} from '../host'
 import {DEFAULT_DOCKER_IMAGE} from '../sandbox/constants'
-import {getSandboxImage, removeSandboxImage} from '../sandbox/images/sandbox'
+import {getSandboxBaseImage, getSandboxImage, removeSandboxImage} from '../sandbox/images/sandbox'
 import {buildScenarioImage, removeScenarioImage, type Scenario} from './scenario'
 
 vi.mock('../docker', async importOriginal => {
@@ -184,6 +184,7 @@ test('Reference images copy scenario files onto a sandbox base built from the re
   expect(getSandboxImage).toHaveBeenCalledWith({
     image,
     base: {tagName: 'agent-eval/sandbox-base:node:24-slim'},
+    name: 'agent-eval/scenarios/example',
   })
 })
 
@@ -270,4 +271,43 @@ test('removing a scenario image removes added sandbox layers first and keeps the
   await removeScenarioImage(sandboxImage)
 
   expect(calls).toEqual([sandboxImage.tagName, sandboxImage.tagName.replace(/-sandbox$/, '')])
+})
+
+test('Build images that do not use the sandbox base skip building it', async () => {
+  const host = VirtualHost.create({
+    '/scenarios/example/Dockerfile': 'FROM node:26-slim\nARG NPM_REGISTRY\n',
+  })
+
+  const image = await buildScenarioImage({
+    host,
+    scenario: {
+      id: 'example',
+      directory: '/scenarios/example',
+      prompt: 'Update the example',
+      tags: [],
+      checks: [],
+      judges: [],
+      image: {
+        type: 'Build',
+        dockerfile: '/scenarios/example/Dockerfile',
+        context: '/scenarios/example',
+        args: {
+          NPM_REGISTRY: 'http://localhost:4873/',
+        },
+      },
+    },
+  })
+
+  expect(getSandboxBaseImage).not.toHaveBeenCalled()
+  expect(vi.mocked(buildImage).mock.calls[0]![1]).toEqual({
+    buildargs: {
+      NPM_REGISTRY: 'http://localhost:4873/',
+    },
+    t: image.tagName,
+  })
+  expect(getSandboxImage).toHaveBeenCalledWith({
+    image,
+    base: undefined,
+    name: 'agent-eval/scenarios/example',
+  })
 })

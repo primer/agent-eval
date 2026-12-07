@@ -67,7 +67,11 @@ test('uses an image built from the sandbox base without adding sandbox layers', 
   vi.mocked(buildImageFromDockerfile).mockClear()
   vi.mocked(getImageLabels).mockResolvedValueOnce({[SANDBOX_BASE_LABEL]: base.tagName})
 
-  const image = await getSandboxImage({image: {tagName: 'agent-eval/scenarios/example:test'}, base})
+  const image = await getSandboxImage({
+    image: {tagName: 'agent-eval/scenarios/example:test'},
+    base,
+    name: 'agent-eval/scenarios/example',
+  })
 
   expect(image.tagName).toBe('agent-eval/scenarios/example:test')
   expect(buildImageFromDockerfile).not.toHaveBeenCalled()
@@ -85,9 +89,10 @@ test.each<{name: string; tagName: string; labels: Record<string, string>}>([
   vi.mocked(buildImageFromDockerfile).mockClear()
   vi.mocked(getImageLabels).mockResolvedValueOnce(labels)
 
-  const image = await getSandboxImage({image: {tagName}, base})
+  const name = tagName.slice(0, tagName.indexOf(':'))
+  const image = await getSandboxImage({image: {tagName}, base, name})
 
-  expect(image.tagName).toMatch(/^agent-eval\/sandbox:[a-f0-9]{16}$/)
+  expect(image.tagName).toMatch(new RegExp(`^${name}:sandbox-[a-f0-9]{16}$`))
   expect(buildImageFromDockerfile).toHaveBeenCalledOnce()
   const [dockerfile, options] = vi.mocked(buildImageFromDockerfile).mock.calls[0]!
   expect(options.buildargs).toEqual({
@@ -102,6 +107,7 @@ test('rebuilds a sandbox image after it is removed', async () => {
   const options = {
     image: {tagName: 'agent-eval/scenarios/removed:test'},
     base: await getSandboxBaseImage({baseImage: 'node:24-slim'}),
+    name: 'agent-eval/scenarios/removed',
   }
   const image = await getSandboxImage(options)
   await removeSandboxImage(image)
@@ -111,4 +117,26 @@ test('rebuilds a sandbox image after it is removed', async () => {
 
   expect(removeImage).toHaveBeenCalledExactlyOnceWith(image)
   expect(buildImageFromDockerfile).toHaveBeenCalledOnce()
+})
+
+test('adds sandbox layers without checking labels when the image does not use a sandbox base', async () => {
+  const image = await getSandboxImage({
+    image: {tagName: 'agent-eval/scenarios/legacy:test'},
+    name: 'agent-eval/scenarios/legacy',
+  })
+
+  expect(image.tagName).toMatch(/^agent-eval\/scenarios\/legacy:sandbox-[a-f0-9]{16}$/)
+  expect(getImageLabels).not.toHaveBeenCalled()
+  expect(buildImageFromDockerfile).toHaveBeenCalledOnce()
+})
+
+test('builds the sandbox base again after a failed build', async () => {
+  const failure = new Error('Build failed')
+  vi.mocked(buildImageFromDockerfile).mockRejectedValueOnce(failure)
+
+  await expect(getSandboxBaseImage({baseImage: 'node:22-slim'})).rejects.toBe(failure)
+  const base = await getSandboxBaseImage({baseImage: 'node:22-slim'})
+
+  expect(buildImageFromDockerfile).toHaveBeenCalledTimes(2)
+  expect(base.tagName).toMatch(/^agent-eval\/sandbox-base:[a-f0-9]{16}$/)
 })

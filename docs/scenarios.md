@@ -210,7 +210,7 @@ RUN npm install \
     && npm run build --if-present
 ```
 
-Agent-eval sets `AGENT_EVAL_BASE_IMAGE` for every Dockerfile build, so you cannot set it in `args`. The base image already uses `/home/sandbox/workspace` as its working directory and runs as the `node` user. Switch to `USER root` to install system packages, then back to `USER node`.
+Agent-eval sets `AGENT_EVAL_BASE_IMAGE` when your Dockerfile references it, so you cannot set it in `args`. Dockerfiles that do not reference it skip building the sandbox base. The base image already uses `/home/sandbox/workspace` as its working directory and runs as the `node` user. Switch to `USER root` to install system packages, then back to `USER node`.
 
 Use `args` to pass Docker build args. Entries with `undefined` values are omitted, so you can forward optional environment variables. Declare each arg with `ARG` in the stages that use it. Build args are part of the image tag, so different values build different images:
 
@@ -284,7 +284,7 @@ Remove locally tagged images for a specific scenario:
 agent-eval scenario image clean 001-agent-scenario
 ```
 
-This targets local images with tags matching `agent-eval/scenarios/001-agent-scenario:`, including older builds, rather than only the image for the current configuration.
+This targets local images with tags matching `agent-eval/scenarios/001-agent-scenario:`, including older builds and sandbox layers added on top of a Dockerfile that uses another base, rather than only the image for the current configuration.
 
 To clean up agent-eval images more broadly, omit the scenario name:
 

@@ -20,6 +20,14 @@ import {
   runnerOption,
 } from '../options'
 
+function isSandboxLayerImage(image: Docker.ImageInfo): boolean {
+  return (
+    image.RepoTags?.some(tag => {
+      return tag.includes(':sandbox-')
+    }) ?? false
+  )
+}
+
 const scenarioCommand = defineCommand({
   meta: {
     name: 'scenario',
@@ -78,11 +86,16 @@ const scenarioCommand = defineCommand({
             if (args.name) {
               info('Removing Docker images for scenario: %s', args.name)
               const images = await docker.listImages().then(images => {
-                return images.filter(image => {
-                  return image.RepoTags?.some(tag => {
-                    return tag.startsWith(`agent-eval/scenarios/${args.name}:`)
+                return images
+                  .filter(image => {
+                    return image.RepoTags?.some(tag => {
+                      return tag.startsWith(`agent-eval/scenarios/${args.name}:`)
+                    })
                   })
-                })
+                  .sort((a, b) => {
+                    // Sandbox layers are built on top of the scenario image, so remove them first
+                    return Number(isSandboxLayerImage(b)) - Number(isSandboxLayerImage(a))
+                  })
               })
 
               for (const image of images) {

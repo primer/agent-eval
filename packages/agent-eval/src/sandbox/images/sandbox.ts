@@ -1,4 +1,11 @@
-import {buildImageFromDockerfile, getImageLabels, getImageReference, removeImage, type ImageBuild} from '../../docker'
+import {
+  buildImageFromDockerfile,
+  getImageLabels,
+  getImageReference,
+  getImageTag,
+  removeImage,
+  type ImageBuild,
+} from '../../docker'
 import {debug, info} from '../../logger'
 import {getToolsImageBuild} from './tools'
 
@@ -132,18 +139,29 @@ async function getSandboxBaseImage({baseImage}: GetSandboxBaseImageOptions): Pro
 
 type GetSandboxImageOptions = {
   image: ImageBuild
-  base: SandboxImage
+  /**
+   * The sandbox base that `image` may be built from. Omit it when `image` does
+   * not use a sandbox base.
+   */
+  base?: SandboxImage
+  /**
+   * The image name for the sandbox layers added on top of `image`. Uses the
+   * name of `image` so that cleanup for `image` also finds them.
+   */
+  name: string
 }
 
 /**
  * Uses `image` directly when it was built from `base`. Otherwise, adds the
  * sandbox layers on top of `image`.
  */
-async function getSandboxImage({image, base}: GetSandboxImageOptions): Promise<SandboxImage> {
-  const labels = await getImageLabels(image)
-  if (labels[SANDBOX_BASE_LABEL] === base.tagName) {
-    debug('Image %s is built from sandbox base %s', image.tagName, base.tagName)
-    return toSandboxImage(image)
+async function getSandboxImage({image, base, name}: GetSandboxImageOptions): Promise<SandboxImage> {
+  if (base !== undefined) {
+    const labels = await getImageLabels(image)
+    if (labels[SANDBOX_BASE_LABEL] === base.tagName) {
+      debug('Image %s is built from sandbox base %s', image.tagName, base.tagName)
+      return toSandboxImage(image)
+    }
   }
 
   const toolsImage = await getToolsImageBuild()
@@ -151,11 +169,10 @@ async function getSandboxImage({image, base}: GetSandboxImageOptions): Promise<S
     BASE_IMAGE: image.tagName,
     TOOLS_IMAGE: toolsImage.tagName,
   }
-  const reference = getImageReference({
-    name: 'agent-eval/sandbox',
+  const reference = `${name}:sandbox-${getImageTag({
     dockerfile: FALLBACK_DOCKERFILE,
     buildargs,
-  })
+  })}`
   return buildOnce(reference, async () => {
     info('Adding sandbox layers to %s. Build from AGENT_EVAL_BASE_IMAGE to share them across scenarios', image.tagName)
     const sandboxImage = await buildImageFromDockerfile(FALLBACK_DOCKERFILE, {

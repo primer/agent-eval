@@ -128,7 +128,9 @@ RUN npm install
 ```
 
 Images built from another base still work: agent-eval adds the sandbox layers
-on top of them, which uses more disk space per scenario.
+on top of them, which uses more disk space per scenario. Those layers are
+tagged under the scenario's image name, so `scenario image clean <name>`
+removes them too.
 
 `args` passes Docker build args to a Dockerfile build. Entries with
 `undefined` values are omitted. Declare each arg with `ARG` in the stages

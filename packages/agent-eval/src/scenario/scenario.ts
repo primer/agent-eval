@@ -108,15 +108,41 @@ type BuildScenarioImageOptions = {
   run?: string
 }
 
-async function getDockerfileContents(host: Host, scenario: Scenario, base: SandboxImage): Promise<string> {
+type ScenarioDockerfile = {
+  contents: string
+  /**
+   * The sandbox base the Dockerfile builds from, when it uses one.
+   */
+  base?: SandboxImage
+}
+
+async function getScenarioDockerfile(host: Host, scenario: Scenario): Promise<ScenarioDockerfile> {
   if (scenario.image.type === 'Build') {
-    return await host.fs.promises.readFile(scenario.image.dockerfile, 'utf8')
+    const contents = await host.fs.promises.readFile(scenario.image.dockerfile, 'utf8')
+    if (!contents.includes(BASE_IMAGE_BUILD_ARG)) {
+      return {
+        contents,
+      }
+    }
+
+    return {
+      contents,
+      base: await getSandboxBaseImage({
+        baseImage: DEFAULT_DOCKER_IMAGE,
+      }),
+    }
   }
 
-  return `FROM ${base.tagName}
+  const base = await getSandboxBaseImage({
+    baseImage: getBaseImage(scenario),
+  })
+  return {
+    contents: `FROM ${base.tagName}
 
 COPY --chown=node:node . .
-`
+`,
+    base,
+  }
 }
 
 function getBaseImage(scenario: Scenario): string {
@@ -157,20 +183,22 @@ async function buildScenarioImage({
   }
 
   const build = async () => {
-    const base = await getSandboxBaseImage({
-      baseImage: getBaseImage(scenario),
-    })
-    const dockerfileContents = await getDockerfileContents(host, scenario, base)
+    const {contents: dockerfileContents, base} = await getScenarioDockerfile(host, scenario)
     const contextDirectory = scenario.image.type === 'Build' ? scenario.image.context : scenario.directory
     const buildargs =
       scenario.image.type === 'Build'
         ? {
             ...scenario.image.args,
-            [BASE_IMAGE_BUILD_ARG]: base.tagName,
+            ...(base === undefined
+              ? {}
+              : {
+                  [BASE_IMAGE_BUILD_ARG]: base.tagName,
+                }),
           }
         : undefined
+    const imageName = `agent-eval/scenarios/${scenario.id}`
     const imageTag = getImageReference({
-      name: `agent-eval/scenarios/${scenario.id}`,
+      name: imageName,
       dockerfile: dockerfileContents,
       context: path.resolve(contextDirectory),
       buildargs,
@@ -219,6 +247,7 @@ async function buildScenarioImage({
     const sandboxImage = await getSandboxImage({
       image,
       base,
+      name: imageName,
     })
     scenarioImages.set(sandboxImage, image)
 

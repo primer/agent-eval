@@ -10,7 +10,7 @@ vi.mock('./scenario/scenario', () => {
   return {
     buildScenarioImage: vi.fn(async ({scenario}: {scenario: Scenario}) => {
       return {
-        tagName: `agent-eval/scenarios/${scenario.id}:test`,
+        tagName: `agent-eval/scenarios/${scenario.id}:${scenario.directory}`,
       }
     }),
     removeScenarioImage: vi.fn(async () => {}),
@@ -123,11 +123,12 @@ test('selectPlanTrials rejects a runner absent from the full plan, even when the
   )
 })
 
-function createScenarioTrial(id: string, scenarioId: string): Trial {
+function createScenarioTrial(id: string, scenarioId: string, directory = 'test'): Trial {
   return {
     id,
     scenario: {
       id: scenarioId,
+      directory,
     },
   } as unknown as Trial
 }
@@ -187,4 +188,38 @@ test('runPlan keeps trial results when removing a scenario image fails', async (
 
   expect(results).toHaveLength(1)
   expect(buildScenarioImage).toHaveBeenCalledOnce()
+})
+
+test('runPlan removes every image for scenarios that share an ID', async () => {
+  vi.mocked(runTrial).mockResolvedValue({} as Awaited<ReturnType<typeof runTrial>>)
+  vi.mocked(removeScenarioImage).mockResolvedValue()
+
+  await runTestPlan([createScenarioTrial('a-1', 'a', 'first'), createScenarioTrial('a-2', 'a', 'second')])
+
+  expect(vi.mocked(removeScenarioImage).mock.calls).toEqual([
+    [
+      {
+        tagName: 'agent-eval/scenarios/a:first',
+      },
+    ],
+    [
+      {
+        tagName: 'agent-eval/scenarios/a:second',
+      },
+    ],
+  ])
+})
+
+test('runPlan builds images owned by each run', async () => {
+  vi.mocked(runTrial).mockResolvedValue({} as Awaited<ReturnType<typeof runTrial>>)
+  vi.mocked(removeScenarioImage).mockResolvedValue()
+
+  await runTestPlan([createScenarioTrial('a-1', 'a'), createScenarioTrial('a-2', 'a')])
+  await runTestPlan([createScenarioTrial('a-1', 'a')])
+
+  const runs = vi.mocked(buildScenarioImage).mock.calls.map(([options]) => {
+    return options.run
+  })
+  expect(runs[0]).toBe(runs[1])
+  expect(runs[2]).not.toBe(runs[0])
 })

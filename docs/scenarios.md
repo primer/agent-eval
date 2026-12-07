@@ -266,7 +266,7 @@ agent-eval scenario image build 001-agent-scenario
 
 The command uses the scenario's `image` configuration, or the default image when none is configured. It builds the starting workspace image, not the final sandbox with Copilot tools, and does not run scenario `setup` callbacks.
 
-This is useful for checking a Dockerfile before starting an evaluation. Evaluation runs build the scenario image automatically, so this is an optional step. To limit disk usage, evaluation runs remove each scenario's images after its last trial finishes, including an image built with this command.
+This is useful for checking a Dockerfile before starting an evaluation. Evaluation runs build the scenario image automatically, so this is an optional step. To limit disk usage, each evaluation run tags the images it builds and removes them after each scenario's last trial finishes. Images built with this command, or by other runs, are kept.
 
 To build a scenario from another directory:
 

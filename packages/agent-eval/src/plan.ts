@@ -1,3 +1,4 @@
+import {randomBytes} from 'node:crypto'
 import Queue from 'p-queue'
 import type {CopilotRunner} from './copilot-runner'
 import type {ImageBuild} from './docker'
@@ -110,6 +111,9 @@ async function runPlan<T extends Trial>({
   const containerQueue = new Queue({
     concurrency: containerConcurrency,
   })
+  // Image tags are owned by this run so that other runs on the same Docker
+  // daemon keep their images when this run removes its own
+  const run = randomBytes(4).toString('hex')
   const scenarioImages = createScenarioImageTracker(plan.trials)
 
   const results = await Promise.all(
@@ -120,6 +124,7 @@ async function runPlan<T extends Trial>({
             const dockerImage = await buildScenarioImage({
               host,
               scenario: trial.scenario,
+              run,
             })
             scenarioImages.set(trial.scenario, dockerImage)
             await using sandbox = await host.createSandbox({
@@ -152,12 +157,12 @@ async function runPlan<T extends Trial>({
 
 /**
  * Tracks the trials left for each scenario so that its images are removed
- * once its last trial settles. Each scenario image, and the sandbox image built
- * from it, is unique to a scenario and is not shared across scenarios.
+ * once its last trial settles. Scenarios from different directories can share
+ * an ID, so every image built for an ID is removed with it.
  */
 function createScenarioImageTracker(trials: ReadonlyArray<Pick<Trial, 'scenario'>>) {
   const remaining = new Map<string, number>()
-  const images = new Map<string, ImageBuild>()
+  const images = new Map<string, Map<string, ImageBuild>>()
 
   for (const trial of trials) {
     remaining.set(trial.scenario.id, (remaining.get(trial.scenario.id) ?? 0) + 1)
@@ -165,7 +170,12 @@ function createScenarioImageTracker(trials: ReadonlyArray<Pick<Trial, 'scenario'
 
   return {
     set(scenario: Scenario, image: ImageBuild) {
-      images.set(scenario.id, image)
+      let scenarioImages = images.get(scenario.id)
+      if (!scenarioImages) {
+        scenarioImages = new Map()
+        images.set(scenario.id, scenarioImages)
+      }
+      scenarioImages.set(image.tagName, image)
     },
     async release(scenario: Scenario) {
       const count = (remaining.get(scenario.id) ?? 1) - 1
@@ -174,18 +184,21 @@ function createScenarioImageTracker(trials: ReadonlyArray<Pick<Trial, 'scenario'
         return
       }
 
-      const image = images.get(scenario.id)
-      if (!image) {
+      const scenarioImages = images.get(scenario.id)
+      if (!scenarioImages) {
         return
       }
 
       images.delete(scenario.id)
-      info('Removing image: %s', image.tagName)
 
-      try {
-        await removeScenarioImage(image)
-      } catch (error) {
-        warn({err: error}, 'Failed to remove image: %s', image.tagName)
+      for (const image of scenarioImages.values()) {
+        info('Removing image: %s', image.tagName)
+
+        try {
+          await removeScenarioImage(image)
+        } catch (error) {
+          warn({err: error}, 'Failed to remove image: %s', image.tagName)
+        }
       }
     },
   }

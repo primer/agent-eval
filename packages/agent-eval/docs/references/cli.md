@@ -121,8 +121,9 @@ npx agent-eval scenario image clean 001-labels
 Build uses the scenario's `image` configuration or the default image. It builds
 the starting workspace, not the final sandbox with Copilot tools. It does not
 run setup callbacks, the agent, checks, or judges. Evaluation runs build images
-automatically and remove each scenario's scenario and sandbox images after its
-last trial finishes; manual builds are optional.
+automatically under run-specific tags and remove them after each scenario's
+last trial finishes. They keep manual builds and images from other runs;
+manual builds are optional.
 
 Named cleanup targets local images tagged `agent-eval/scenarios/<name>:`,
 including older builds. **Omitting the name also targets all local agent-eval

@@ -117,6 +117,31 @@ test.each(['Default', 'Reference', 'Build'] as const)(
   },
 )
 
+test('scenario images owned by a run use their own tag for the same contents', async () => {
+  const host = VirtualHost.create({
+    '/scenarios/example/package.json': '{"name":"example"}',
+  })
+  const scenario: Scenario = {
+    id: 'example',
+    directory: '/scenarios/example',
+    prompt: 'Update the example',
+    tags: [],
+    checks: [],
+    judges: [],
+    image: {type: 'Default'},
+  }
+
+  const shared = await buildScenarioImage({host, scenario})
+  const [first, second] = await Promise.all([
+    buildScenarioImage({host, scenario, run: 'a1b2c3d4'}),
+    buildScenarioImage({host, scenario, run: 'e5f6a7b8'}),
+  ])
+
+  expect(first.tagName).toBe(shared.tagName.replace(':', ':a1b2c3d4-'))
+  expect(second.tagName).toBe(shared.tagName.replace(':', ':e5f6a7b8-'))
+  expect(buildImage).toHaveBeenCalledTimes(3)
+})
+
 test('Build images pass build args and include them in the tag only when set', async () => {
   const host = VirtualHost.create({
     '/scenarios/example/Dockerfile': 'FROM node:26-slim\nARG NPM_REGISTRY\n',

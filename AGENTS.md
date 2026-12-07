@@ -116,10 +116,14 @@
 - Fill out the pull request template for the repo
 - Always run the tasks in ci.yml before committing so that ci is green,
   except for agentic workflow compilation steps
-- When updating `github/gh-aw-actions`, align the gh-aw compiler version in
-  `.github/workflows/ci.yml` with the updated action version. Use that compiler
-  version to run `gh aw compile --validate` and commit all regenerated files.
-  Run compilation a second time and confirm that it produces no further changes.
+- When updating `github/gh-aw-actions`, align the gh-aw compiler pins in
+  `.github/workflows/ci.yml` and `.github/workflows/copilot-setup-steps.yml` with
+  the updated action version. Use that compiler version to run
+  `gh aw compile --validate` and commit all regenerated files. Run compilation a
+  second time and confirm that it produces no further changes.
+- If `gh aw version` fails in a session that did not run Copilot setup, install
+  the extension with `gh extension install github/gh-aw --pin <version>`, using
+  the `version` from the `set up gh-aw` step in `.github/workflows/ci.yml`.
 - When making a change to the website, include before and after screenshots in the Pull Request description.
   ```md
   <details>

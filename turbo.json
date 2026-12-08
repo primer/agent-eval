@@ -16,7 +16,8 @@
       "outputs": []
     },
     "//#test": {
-      "dependsOn": ["@primer/agent-eval#build"]
+      "dependsOn": ["@primer/agent-eval#build"],
+      "env": ["PLAYWRIGHT_BROWSERS_PATH"]
     },
     "@primer/agent-eval#lint:npm": {
       "dependsOn": ["build"],

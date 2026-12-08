@@ -436,6 +436,15 @@ const UsageOutputSchema = z.object({
   ),
 })
 
+function getCopilotCliModelArgs(model: ModelVariant): Array<string> {
+  return [
+    '--model',
+    model.name,
+    model.name === 'fusion' ? '--fusion-tier' : '--reasoning-effort',
+    model.reasoningEffort,
+  ]
+}
+
 async function runCopilotCli({
   sandbox,
   prompt,
@@ -454,10 +463,7 @@ async function runCopilotCli({
       [
         '--prompt',
         prompt,
-        '--model',
-        model.name,
-        model.name === 'fusion' ? '--fusion-tier' : '--reasoning-effort',
-        model.reasoningEffort,
+        ...getCopilotCliModelArgs(model),
         '--mode',
         'autopilot',
         '--allow-all',
@@ -499,6 +505,7 @@ export {
   ToolExecutionPartialResultMessageSchema,
   ToolExecutionStartMessageSchema,
   UnknownMessageSchema,
+  getCopilotCliModelArgs,
   isMessageType,
   parseMessage,
   runCopilotCli,

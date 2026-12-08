@@ -14,7 +14,7 @@ import {
   type Sandbox,
 } from '../sandbox'
 import {TrialSchema, type Trial} from './trial'
-import {runCopilotCli} from '../copilot-cli'
+import {getCopilotCliModelArgs, runCopilotCli} from '../copilot-cli'
 import {runCopilotSdk} from '../copilot-sdk'
 import {getCopilotTelemetryEnv} from '../copilot-runner'
 import {
@@ -426,15 +426,11 @@ After saving and verifying the walkthrough artifacts, close the agent-browser se
 Only capture the walkthrough, do not make any further code changes.`
       const walkthroughResult = await copilotQueue.add(async () => {
         return await sandbox.runCommand(
-          // 'copilot',
           '/opt/agent-eval/copilot/bin/copilot',
           [
             '--prompt',
             walkthroughPrompt,
-            '--model',
-            'gpt-5.6-terra',
-            '--reasoning-effort',
-            'medium',
+            ...getCopilotCliModelArgs(trial.model),
             '--mode',
             'autopilot',
             '--allow-all',
@@ -455,7 +451,15 @@ Only capture the walkthrough, do not make any further code changes.`
       })
 
       if (walkthroughResult.exitCode !== 0) {
-        warn('[%s] Unable to capture walkthrough: %s', trial.id, walkthroughResult.stderr)
+        warn(
+          {
+            model: trial.model.name,
+            exitCode: walkthroughResult.exitCode,
+            stderr: walkthroughResult.stderr.trim() || undefined,
+          },
+          '[%s] Unable to capture walkthrough',
+          trial.id,
+        )
       }
     } catch (error) {
       captureFailure = {error}

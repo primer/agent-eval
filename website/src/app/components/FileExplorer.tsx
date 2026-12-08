@@ -1,6 +1,7 @@
 'use client'
 
-import {FileIcon} from '@primer/octicons-react'
+import {FileDirectoryIcon, FileIcon} from '@primer/octicons-react'
+import {Blankslate} from '@primer/react/experimental'
 import {TreeView} from '@primer/react'
 import {useId, useState} from 'react'
 import type {FilePreviewReference} from '../../file-preview'
@@ -47,7 +48,15 @@ function FileExplorer({workspace}: {workspace: WorkspaceFiles<FilePreviewReferen
   }
 
   if (workspace.entries.length === 0) {
-    return <p className="m-0 text-muted">No files are available in the generated workspace.</p>
+    return (
+      <Blankslate border>
+        <Blankslate.Visual>
+          <FileDirectoryIcon size="medium" />
+        </Blankslate.Visual>
+        <Blankslate.Heading as="h3">No files</Blankslate.Heading>
+        <Blankslate.Description>No files are available in the generated workspace.</Blankslate.Description>
+      </Blankslate>
+    )
   }
 
   return (
@@ -70,9 +79,7 @@ function FileExplorer({workspace}: {workspace: WorkspaceFiles<FilePreviewReferen
               </header>
               <FilePreview file={selectedFile} key={selectedFile.path} />
             </>
-          ) : (
-            <p className="p-3 m-0 text-muted">Select a file to view its contents.</p>
-          )}
+          ) : null}
         </section>
       </div>
     </div>

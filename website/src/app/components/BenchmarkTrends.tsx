@@ -376,39 +376,21 @@ function TrendChart({
 
 export function BenchmarkTrends({
   capabilities,
-  metrics: allMetrics,
+  metrics,
   points,
 }: {
   capabilities: Array<{id: string; name: string}>
   metrics: Array<BenchmarkTrendMetricDefinition>
   points: Array<BenchmarkTrendPoint>
 }) {
-  const [tableMetricId, setTableMetricId] = useState<BenchmarkTrendMetricId>('outputTokens')
+  const [tableMetricId, setTableMetricId] = useState<BenchmarkTrendMetricId>('aiCredits')
   const [selectedCapabilityId, setSelectedCapabilityId] = useState('')
-  const [selectedScenarioId, setSelectedScenarioId] = useState('')
   const [selectedSeries, setSelectedSeries] = useState<string | null>(null)
   const [hoveredSeries, setHoveredSeries] = useState<string | null>(null)
   const [selectedTreatment, setSelectedTreatment] = useState<TrendTreatment | null>(null)
   const [hoveredTreatment, setHoveredTreatment] = useState<TrendTreatment | null>(null)
-  const scenarios = [
-    ...new Set(
-      points
-        .filter(point => {
-          return point.capabilityId === (selectedCapabilityId || null)
-        })
-        .flatMap(point => {
-          return point.scenarioId === null ? [] : [point.scenarioId]
-        }),
-    ),
-  ].toSorted()
   const filteredPoints = points.filter(point => {
-    return point.capabilityId === (selectedCapabilityId || null) && point.scenarioId === (selectedScenarioId || null)
-  })
-  const metrics = allMetrics.filter(metric => {
-    return (
-      !metric.scenarioId ||
-      (scenarios.includes(metric.scenarioId) && (!selectedScenarioId || metric.scenarioId === selectedScenarioId))
-    )
+    return point.capabilityId === (selectedCapabilityId || null)
   })
   const dates = [
     ...new Set(
@@ -465,8 +447,8 @@ export function BenchmarkTrends({
               Trends
             </Heading>
             <Text as="p" className={styles.description}>
-              Strong lines show Benchmark results and muted lines show Control over time. Check charts average each
-              check&apos;s per-trial values; skipped outcomes and errors are excluded.
+              Strong lines show Benchmark results and muted lines show Control over time. The Checks chart pools
+              per-trial check values; skipped outcomes and errors are excluded.
             </Text>
           </Stack>
           <div className={styles.filters}>
@@ -475,16 +457,7 @@ export function BenchmarkTrends({
               <Select
                 value={selectedCapabilityId}
                 onChange={event => {
-                  const capabilityId = event.currentTarget.value
-                  setSelectedCapabilityId(capabilityId)
-                  if (
-                    selectedScenarioId &&
-                    !points.some(point => {
-                      return point.capabilityId === (capabilityId || null) && point.scenarioId === selectedScenarioId
-                    })
-                  ) {
-                    setSelectedScenarioId('')
-                  }
+                  setSelectedCapabilityId(event.currentTarget.value)
                 }}
               >
                 <Select.Option value="">All capabilities</Select.Option>
@@ -492,24 +465,6 @@ export function BenchmarkTrends({
                   return (
                     <Select.Option key={capability.id} value={capability.id}>
                       {capability.name}
-                    </Select.Option>
-                  )
-                })}
-              </Select>
-            </FormControl>
-            <FormControl>
-              <FormControl.Label>Scenario</FormControl.Label>
-              <Select
-                onChange={event => {
-                  setSelectedScenarioId(event.currentTarget.value)
-                }}
-                value={selectedScenarioId}
-              >
-                <Select.Option value="">All scenarios</Select.Option>
-                {scenarios.map(scenarioId => {
-                  return (
-                    <Select.Option key={scenarioId} value={scenarioId}>
-                      {scenarioId}
                     </Select.Option>
                   )
                 })}

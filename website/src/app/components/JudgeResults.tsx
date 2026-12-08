@@ -1,8 +1,18 @@
 import type {JudgeDetails} from '../../run-details'
+import {Blankslate} from '@primer/react/experimental'
+import {LawIcon} from '@primer/octicons-react'
 
 export function JudgeResults({judges}: {judges: Array<JudgeDetails>}) {
   if (judges.length === 0) {
-    return <p className="m-0 text-muted">No judge results were recorded.</p>
+    return (
+      <Blankslate border>
+        <Blankslate.Visual>
+          <LawIcon size="medium" />
+        </Blankslate.Visual>
+        <Blankslate.Heading as="h3">No judges</Blankslate.Heading>
+        <Blankslate.Description>No judge results were recorded for this trial.</Blankslate.Description>
+      </Blankslate>
+    )
   }
 
   return (

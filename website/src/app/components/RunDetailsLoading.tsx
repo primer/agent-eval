@@ -4,7 +4,7 @@ import {SkeletonBox, Spinner} from '@primer/react'
 import type {ReactNode} from 'react'
 import type {RunDetails} from '../../run-details'
 
-type ResultTab = 'walkthrough' | 'checks' | 'judges' | 'transcript' | 'tools'
+type ResultTab = 'walkthrough' | 'checks' | 'judges' | 'transcript' | 'insights'
 type RunResult = Pick<RunDetails['results'][number], 'walkthroughPreview'>
 
 function BrowserFrame({children}: {children: ReactNode}) {
@@ -36,24 +36,23 @@ function RunDetailsLoading({tab, result}: {tab: ResultTab; result: RunResult}) {
     }
     if (preview.type === 'Video') {
       return (
-        <div className="border border-default rounded-md overflow-hidden">
+        <div className="border border-default rounded-md overflow-hidden w-full max-w-4xl">
           <MediaLoading label="video details" />
         </div>
       )
     }
     return (
-      <BrowserFrame>
-        <MediaLoading label="walkthrough image 1" />
-      </BrowserFrame>
+      <div className="w-full max-w-4xl">
+        <BrowserFrame>
+          <MediaLoading label="walkthrough image 1" />
+        </BrowserFrame>
+      </div>
     )
   }
 
   return (
-    <div className={`min-h-64 ${tab === 'transcript' ? 'max-w-4xl mx-auto' : ''}`} role="status">
-      <div className="flex items-center gap-2 text-muted mb-4">
-        <Spinner size="small" srText={null} />
-        <span>Loading {tab}...</span>
-      </div>
+    <div className={`min-h-64 ${tab === 'transcript' ? 'max-w-4xl' : ''}`} role="status">
+      <span className="sr-only">Loading {tab}...</span>
       <div className="flex flex-col gap-4" aria-hidden="true">
         {Array.from({length: 3}, (_, index) => {
           return (

@@ -1,11 +1,11 @@
-import {ExperimentsTable} from '../components/ResourceTables'
+import {ExperimentsPage} from './components/ExperimentsPage'
 import {list as listExperiments} from '../../experiments'
 
 export const metadata = {
   title: 'Experiments',
 }
 
-export default async function ExperimentsPage() {
+export default async function Page() {
   const experiments = await listExperiments()
-  return <ExperimentsTable experiments={experiments} headingLevel="h1" standalone />
+  return <ExperimentsPage experiments={experiments} />
 }

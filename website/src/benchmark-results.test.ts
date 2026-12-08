@@ -4,10 +4,10 @@ import {getBenchmarkOverviewData, getBenchmarkPageResults, type BenchmarkRun} fr
 import {formatChecks, summarizeTrials} from './check-results'
 import {createBenchmarkOutput, createTrial, session} from './test-fixtures'
 
-function outcomes(statuses: Array<'passed' | 'failed' | 'skipped'>): Array<CheckOutput> {
+function outcomes(statuses: Array<'passed' | 'failed' | 'skipped'>, name = 'tests'): Array<CheckOutput> {
   return [
     {
-      check: {name: 'tests', files: []},
+      check: {name, files: []},
       result: {
         type: 'outcomes',
         outcomes: statuses.map(status => {
@@ -123,16 +123,39 @@ test('isolates capability comparisons and trends when the same scenario appears 
       }),
     ).size,
   ).toBe(overview.trends.length)
-  for (const scenarioId of [null, 'empty-state']) {
-    const a = overview.trends.find(point => {
-      return point.capabilityId === 'a' && point.scenarioId === scenarioId
-    })
-    const b = overview.trends.find(point => {
-      return point.capabilityId === 'b' && point.scenarioId === scenarioId
-    })
-    expect(a?.metrics.outputTokens).toMatchObject({value: 100, controlValue: 50, change: 100})
-    expect(b?.metrics.outputTokens).toMatchObject({value: 400, controlValue: 300})
-  }
+  const checks = overview.metrics.find(metric => {
+    return metric.percentage
+  })
+  const a = overview.trends.find(point => {
+    return point.capabilityId === 'a'
+  })
+  const b = overview.trends.find(point => {
+    return point.capabilityId === 'b'
+  })
+  expect(a?.metrics[checks!.id]).toMatchObject({value: 100, controlValue: 50, change: 100})
+  expect(b?.metrics[checks!.id]).toMatchObject({value: 0, controlValue: 100})
+})
+
+test('includes checks from both treatments when reporting trend coverage', () => {
+  const output = createBenchmarkOutput([
+    createTrial({id: 'control', checks: [...outcomes(['passed']), ...outcomes(['failed'], 'lint')]}),
+    createTrial({id: 'benchmark', treatmentId: 'benchmark', checks: outcomes(['passed'])}),
+  ])
+  const overview = getBenchmarkOverviewData([run(output)])
+  const checkMetric = overview.metrics.find(metric => {
+    return metric.percentage
+  })
+  const point = overview.trends.find(trend => {
+    return trend.capabilityId === 'a'
+  })
+
+  expect(checkMetric).toBeDefined()
+  expect(point?.metrics[checkMetric!.id]).toMatchObject({
+    value: 100,
+    raw: '100.0% [1/2 check results with values]',
+    controlValue: 50,
+    controlRaw: '50.0%',
+  })
 })
 
 test('compares AI credits and reports sessions without usage totals as unmeasured', () => {
@@ -166,9 +189,9 @@ test('compares AI credits and reports sessions without usage totals as unmeasure
 test('charts measurements and outcomes separately and leaves absent treatments null, not zero', () => {
   const overview = getBenchmarkOverviewData([run()])
   const point = overview.trends.find(candidate => {
-    return candidate.scenarioId === null
+    return candidate.capabilityId === null
   })
-  expect(point?.metrics.outputTokens).toMatchObject({value: null, raw: 'N/A', change: null, controlValue: 100})
+  expect(point?.metrics.sessionTime).toMatchObject({value: null, raw: 'N/A', change: null})
   const measurement = overview.metrics.find(metric => {
     return metric.unit === 'ms'
   })
@@ -211,7 +234,7 @@ test('fills missing historical metric dimensions with null and keeps changed uni
   const overview = getBenchmarkOverviewData([current, previous])
   expect(
     overview.metrics.filter(metric => {
-      return metric.label.includes('performance')
+      return metric.label.startsWith('Checks (')
     }),
   ).toHaveLength(2)
   for (const point of overview.trends) {
@@ -271,7 +294,7 @@ test('preserves small measurement values and reports partially missing trial cov
   ])
   const overview = getBenchmarkOverviewData([run(output)])
   const metric = overview.metrics.find(definition => {
-    return definition.label.includes('small')
+    return definition.label.startsWith('Checks (s')
   })
   expect(metric).toBeDefined()
   const point = overview.trends[0].metrics[metric!.id]

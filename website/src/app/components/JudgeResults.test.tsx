@@ -72,7 +72,8 @@ test('renders errors and unknown results independently for multiple judges', () 
 
 test('renders an empty state when no judges were recorded', () => {
   const html = renderToStaticMarkup(<JudgeResults judges={[]} />)
-  expect(html).toContain('No judge results were recorded.')
+  expect(html).toContain('data-component="Blankslate"')
+  expect(html).toMatch(/<h3\b[^>]*>No judges<\/h3>/)
 })
 
 test('renders a scored result with no file-backed findings or optional configuration', () => {

@@ -2,10 +2,10 @@
 
 import {Stack} from '@primer/react'
 import {Blankslate, DataTable, Table} from '@primer/react/experimental'
-import type {Route} from 'next'
 import type {BenchmarkOverviewData} from '../../benchmark-results'
 import type {Benchmark} from '../../benchmarks'
 import {Link} from '../../components/Link'
+import {getBenchmarkRunHref} from '../../run-routes'
 import {BenchmarkTrends} from './BenchmarkTrends'
 import styles from './BenchmarkOverview.module.css'
 
@@ -59,7 +59,7 @@ function BenchmarkResultsTable({
           <>
             {' '}
             Latest results:{' '}
-            <Link href={`/benchmarks/${benchmark.id}/runs/${date}` as Route}>
+            <Link href={getBenchmarkRunHref(benchmark.id, date)}>
               <time dateTime={date}>{date}</time>
             </Link>
             .

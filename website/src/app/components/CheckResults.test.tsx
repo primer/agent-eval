@@ -29,11 +29,11 @@ test('renders empty checks and empty value groups without inventing a score', ()
   const empty = renderToStaticMarkup(<CheckResults checks={[]} />)
   expect(empty).toContain('data-component="Blankslate"')
   expect(empty).toMatch(/<h3\b[^>]*>No checks<\/h3>/)
-  expect(
-    renderToStaticMarkup(
-      <CheckResults checks={[{check: {name: 'empty', files: []}, result: {type: 'outcomes', outcomes: []}}]} />,
-    ),
-  ).toContain('No values were recorded for this check.')
+  const emptyValues = renderToStaticMarkup(
+    <CheckResults checks={[{check: {name: 'empty', files: []}, result: {type: 'outcomes', outcomes: []}}]} />,
+  )
+  expect(emptyValues).toMatch(/<h3\b[^>]*>No values recorded<\/h3>/)
+  expect(emptyValues).toContain('No values were recorded for this check.')
 })
 
 test('summarizes outcomes and lists unsuccessful checks before successful ones', () => {

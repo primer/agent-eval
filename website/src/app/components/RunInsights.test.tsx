@@ -30,7 +30,7 @@ test('renders activity totals, a described timeline, context usage, tool time, a
   expect(html).toContain('437ms · 1 call · avg 437ms')
   expect(html).toContain('All tools')
   expect(html).toContain('By type')
-  expect(html).toMatch(/Thinking.*4m 54s/)
+  expect(html).toMatch(/Time outside measured tool calls.*4m 54s/)
 })
 
 test('omits the timeline and context usage when no timestamps are recorded', () => {
@@ -44,7 +44,7 @@ test('omits the timeline and context usage when no timestamps are recorded', () 
   expect(html).not.toContain('Main agent')
   expect(html).not.toContain('Context ·')
   expect(html).toContain('1 call · Duration not recorded')
-  expect(html).toMatch(/Thinking.*Not recorded/)
+  expect(html).toMatch(/Time outside measured tool calls.*Not recorded/)
 })
 
 test('shows an empty state when no tool calls are recorded', () => {
@@ -57,6 +57,27 @@ test('shows an empty state when no tool calls are recorded', () => {
 test('makes tool summaries and type legend keyboard focusable', () => {
   const html = renderToStaticMarkup(<RunInsights entries={entries} sessionDurationMs={294_000} />)
 
-  expect(html).toContain('aria-label="Highlight bash in the activity timeline"')
+  expect(html).toContain('aria-label="Highlight bash in the activity timeline. 437ms · 1 call · avg 437ms."')
   expect(html).toContain('aria-label="Highlight Shell tools in the activity timeline"')
+})
+
+test('labels time outside incomplete tool calls as an estimate', () => {
+  const html = renderToStaticMarkup(
+    <RunInsights
+      entries={[
+        {
+          id: 'started',
+          label: 'Tool call: bash',
+          timestamp: '2026-09-15T00:00:01.000Z',
+          content: '',
+          toolCall: {name: 'bash', status: 'Started'},
+        },
+      ]}
+      sessionDurationMs={5_000}
+    />,
+  )
+
+  expect(html).toContain('Time outside measured tool calls')
+  expect(html).toContain('(estimate)')
+  expect(html).toContain('5.0s')
 })

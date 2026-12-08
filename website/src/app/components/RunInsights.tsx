@@ -237,7 +237,7 @@ function TimeRow({
   return (
     <li>
       <Button
-        aria-label={`Highlight ${summary.name} in the activity timeline`}
+        aria-label={`Highlight ${summary.name} in the activity timeline. ${getSummaryDetail(summary)}.`}
         className={classes.highlightButton}
         onBlur={() => {
           onHighlight(null)
@@ -377,7 +377,7 @@ function TimeByTool({insights, onHighlight}: {insights: RunInsightsData; onHighl
       )}
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 border-t border-default pt-3 text-body-small">
         <span>
-          Thinking <span className="text-muted">(time outside tool calls)</span>
+          Time outside measured tool calls <span className="text-muted">(estimate)</span>
         </span>
         <span className="text-muted tabular-nums">
           {insights.durationMs > 0 ? formatDuration(insights.thinkingMs) : 'Not recorded'}

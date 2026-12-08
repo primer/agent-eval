@@ -95,7 +95,9 @@ function summarize(rows: ReadonlyArray<Row>) {
         ? 'Some checks were skipped'
         : counts.passed > 0
           ? 'All checks have passed'
-          : 'Measurements recorded'
+          : counts.measurement > 0
+            ? 'Measurements recorded'
+            : 'No values recorded'
   return {counts, title, description: description || 'No values were recorded'}
 }
 

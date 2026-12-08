@@ -139,6 +139,7 @@ async function getSandboxBaseImage({baseImage}: GetSandboxBaseImageOptions): Pro
 
 type GetSandboxImageOptions = {
   image: ImageBuild
+  runLabels?: Record<string, string>
   /**
    * The sandbox base that `image` may be built from. Omit it when `image` does
    * not use a sandbox base.
@@ -155,7 +156,7 @@ type GetSandboxImageOptions = {
  * Uses `image` directly when it was built from `base`. Otherwise, adds the
  * sandbox layers on top of `image`.
  */
-async function getSandboxImage({image, base, name}: GetSandboxImageOptions): Promise<SandboxImage> {
+async function getSandboxImage({image, base, name, runLabels}: GetSandboxImageOptions): Promise<SandboxImage> {
   if (base !== undefined) {
     const labels = await getImageLabels(image)
     if (labels[SANDBOX_BASE_LABEL] === base.tagName) {
@@ -178,6 +179,7 @@ async function getSandboxImage({image, base, name}: GetSandboxImageOptions): Pro
     const sandboxImage = await buildImageFromDockerfile(FALLBACK_DOCKERFILE, {
       buildargs,
       t: reference,
+      ...(runLabels === undefined ? {} : {labels: runLabels}),
     })
     return toSandboxImage(sandboxImage)
   })

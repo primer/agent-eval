@@ -5,6 +5,15 @@ import {runPlan, selectPlanTrials} from './plan'
 import {buildScenarioImage, removeScenarioImage, type Scenario} from './scenario/scenario'
 import {runTrial} from './trial/run'
 import type {Trial} from './trial/trial'
+import {pruneRunImages} from './docker'
+
+vi.mock('./docker', async importOriginal => {
+  const original = await importOriginal<typeof import('./docker')>()
+  return {
+    ...original,
+    pruneRunImages: vi.fn(async () => {}),
+  }
+})
 
 vi.mock('./scenario/scenario', () => {
   return {
@@ -133,20 +142,20 @@ function createScenarioTrial(id: string, scenarioId: string, directory = 'test')
   } as unknown as Trial
 }
 
-async function runTestPlan(trials: Array<Trial>) {
+async function runTestPlan(trials: Array<Trial>, containerConcurrency = 1, host = VirtualHost.create()) {
   return await runPlan({
     artifactsDirectory: '/artifacts',
     copilotConcurrency: 1,
-    containerConcurrency: 1,
+    containerConcurrency,
     copilotToken: 'token',
-    host: VirtualHost.create(),
+    host,
     plan: {
       trials,
     },
   })
 }
 
-test('runPlan removes scenario images after the last trial for each scenario', async () => {
+test('runPlan removes cached scenario images after all trials settle', async () => {
   const events: Array<string> = []
   vi.mocked(runTrial).mockImplementation(async ({trial}) => {
     events.push(`run ${trial.id}`)
@@ -161,10 +170,193 @@ test('runPlan removes scenario images after the last trial for each scenario', a
   expect(events).toEqual([
     'run a-1',
     'run b-1',
-    'remove agent-eval/scenarios/b:test',
     'run a-2',
     'remove agent-eval/scenarios/a:test',
+    'remove agent-eval/scenarios/b:test',
   ])
+})
+
+test('runPlan bounds cached images and rebuilds the least recently used scenario', async () => {
+  const events: Array<string> = []
+  const buildImage = vi.mocked(buildScenarioImage).getMockImplementation()
+  if (!buildImage) {
+    throw new Error('Expected the scenario image builder mock to have an implementation')
+  }
+
+  vi.mocked(buildScenarioImage).mockImplementation(async ({scenario}) => {
+    const image = await buildImage({scenario})
+    events.push(`build ${scenario.id}`)
+    return image
+  })
+  vi.mocked(removeScenarioImage).mockImplementation(async image => {
+    events.push(`remove ${image.tagName}`)
+  })
+
+  await runTestPlan(
+    [
+      createScenarioTrial('a-1', 'a'),
+      createScenarioTrial('b-1', 'b'),
+      createScenarioTrial('c-1', 'c'),
+      createScenarioTrial('a-2', 'a'),
+    ],
+    1,
+  )
+
+  expect(events).toEqual([
+    'build a',
+    'build b',
+    'remove agent-eval/scenarios/a:test',
+    'build c',
+    'remove agent-eval/scenarios/b:test',
+    'build a',
+    'remove agent-eval/scenarios/c:test',
+    'remove agent-eval/scenarios/a:test',
+  ])
+})
+
+test('runPlan shares concurrent scenario image builds after cache capacity waits', async () => {
+  const trialIds = ['a-1', 'b-1', 'c-1', 'd-1', 'd-2', 'e-1', 'f-1', 'g-1']
+  const trialStarted = new Map(
+    trialIds.map(id => {
+      return [id, Promise.withResolvers<void>()]
+    }),
+  )
+  const trialReleases = new Map(
+    trialIds.map(id => {
+      return [id, Promise.withResolvers<void>()]
+    }),
+  )
+  const removalIds = ['a', 'b']
+  const removalStarted = new Map(
+    removalIds.map(id => {
+      return [id, Promise.withResolvers<void>()]
+    }),
+  )
+  const removalReleases = new Map(
+    removalIds.map(id => {
+      return [id, Promise.withResolvers<void>()]
+    }),
+  )
+  vi.mocked(runTrial).mockImplementation(async ({trial}) => {
+    const release = trialReleases.get(trial.id)
+    const started = trialStarted.get(trial.id)
+    if (!release || !started) {
+      throw new Error(`Unexpected trial: ${trial.id}`)
+    }
+
+    started.resolve()
+    if (['e-1', 'f-1', 'g-1'].includes(trial.id)) {
+      return {} as Awaited<ReturnType<typeof runTrial>>
+    }
+
+    await release.promise
+    return {} as Awaited<ReturnType<typeof runTrial>>
+  })
+  vi.mocked(removeScenarioImage).mockImplementation(async image => {
+    const scenarioId = removalIds.find(id => {
+      return image.tagName === `agent-eval/scenarios/${id}:test`
+    })
+    if (!scenarioId) {
+      return
+    }
+
+    removalStarted.get(scenarioId)?.resolve()
+    await removalReleases.get(scenarioId)?.promise
+  })
+
+  const run = runTestPlan(
+    [
+      createScenarioTrial('a-1', 'a'),
+      createScenarioTrial('b-1', 'b'),
+      createScenarioTrial('c-1', 'c'),
+      createScenarioTrial('d-1', 'd'),
+      createScenarioTrial('d-2', 'd'),
+      createScenarioTrial('e-1', 'e'),
+      createScenarioTrial('f-1', 'f'),
+      createScenarioTrial('g-1', 'g'),
+    ],
+    2,
+  )
+  const settled = run.then(
+    () => {},
+    () => {},
+  )
+
+  try {
+    await Promise.all(['a-1', 'b-1'].map(id => trialStarted.get(id)!.promise))
+
+    trialReleases.get('a-1')!.resolve()
+    await trialStarted.get('c-1')!.promise
+
+    trialReleases.get('b-1')!.resolve()
+    await removalStarted.get('a')!.promise
+
+    trialReleases.get('c-1')!.resolve()
+    await removalStarted.get('b')!.promise
+
+    removalReleases.get('a')!.resolve()
+    removalReleases.get('b')!.resolve()
+
+    await Promise.all(['d-1', 'd-2'].map(id => trialStarted.get(id)!.promise))
+    trialReleases.get('d-1')!.resolve()
+    await trialStarted.get('g-1')!.promise
+
+    expect(
+      vi.mocked(buildScenarioImage).mock.calls.filter(([{scenario}]) => {
+        return scenario.id === 'd'
+      }),
+    ).toHaveLength(1)
+    expect(
+      vi.mocked(removeScenarioImage).mock.calls.some(([image]) => {
+        return image.tagName === 'agent-eval/scenarios/d:test'
+      }),
+    ).toBe(false)
+  } finally {
+    for (const release of trialReleases.values()) {
+      release.resolve()
+    }
+    for (const release of removalReleases.values()) {
+      release.resolve()
+    }
+    await settled
+    vi.mocked(runTrial).mockResolvedValue({} as Awaited<ReturnType<typeof runTrial>>)
+    vi.mocked(removeScenarioImage).mockResolvedValue()
+  }
+
+  await expect(run).resolves.toBeDefined()
+})
+
+test('runPlan forwards the configured host to scenario image builds', async () => {
+  const host = VirtualHost.create()
+
+  await runTestPlan([createScenarioTrial('a-1', 'a')], 1, host)
+
+  expect(buildScenarioImage).toHaveBeenCalledWith(
+    expect.objectContaining({
+      host,
+    }),
+  )
+})
+
+test('runPlan rebuilds a scenario image when eviction fails after partial removal', async () => {
+  vi.mocked(runTrial).mockResolvedValue({} as Awaited<ReturnType<typeof runTrial>>)
+  vi.mocked(removeScenarioImage).mockRejectedValueOnce(new Error('Failed to remove scenario image'))
+
+  await runTestPlan(
+    [
+      createScenarioTrial('a-1', 'a'),
+      createScenarioTrial('b-1', 'b'),
+      createScenarioTrial('c-1', 'c'),
+      createScenarioTrial('a-2', 'a'),
+    ],
+    1,
+  )
+
+  expect(
+    vi.mocked(buildScenarioImage).mock.calls.filter(([{scenario}]) => {
+      return scenario.id === 'a'
+    }),
+  ).toHaveLength(2)
 })
 
 test('runPlan removes scenario images after a trial fails every attempt', async () => {
@@ -178,6 +370,41 @@ test('runPlan removes scenario images after a trial fails every attempt', async 
   expect(removeScenarioImage).toHaveBeenCalledExactlyOnceWith({
     tagName: 'agent-eval/scenarios/a:test',
   })
+  expect(pruneRunImages).toHaveBeenCalledOnce()
+})
+
+test('runPlan waits for other trials before cleaning images after a failure', async () => {
+  const failure = new Error('Trial failed')
+  let resolveSlowTrial: (() => void) | undefined
+  vi.mocked(runTrial).mockImplementation(async ({trial}) => {
+    if (trial.id === 'slow') {
+      await new Promise<void>(resolve => {
+        resolveSlowTrial = resolve
+      })
+      return {} as Awaited<ReturnType<typeof runTrial>>
+    }
+
+    throw failure
+  })
+
+  const run = runTestPlan([createScenarioTrial('failing', 'a'), createScenarioTrial('slow', 'b')], 2)
+
+  await vi.waitFor(() => {
+    expect(
+      vi.mocked(runTrial).mock.calls.some(([options]) => {
+        return options.trial.id === 'slow'
+      }),
+    ).toBe(true)
+  })
+  expect(pruneRunImages).not.toHaveBeenCalled()
+
+  if (!resolveSlowTrial) {
+    throw new Error('Expected the slow trial to be running')
+  }
+  resolveSlowTrial()
+
+  await expect(run).rejects.toBe(failure)
+  expect(pruneRunImages).toHaveBeenCalledOnce()
 })
 
 test('runPlan keeps trial results when removing a scenario image fails', async () => {
@@ -220,6 +447,9 @@ test('runPlan builds images owned by each run', async () => {
   const runs = vi.mocked(buildScenarioImage).mock.calls.map(([options]) => {
     return options.run
   })
-  expect(runs[0]).toBe(runs[1])
-  expect(runs[2]).not.toBe(runs[0])
+  expect(runs).toHaveLength(2)
+  expect(runs[1]).not.toBe(runs[0])
+  expect(pruneRunImages).toHaveBeenCalledTimes(2)
+  expect(pruneRunImages).toHaveBeenNthCalledWith(1, runs[0])
+  expect(pruneRunImages).toHaveBeenNthCalledWith(2, runs[1])
 })

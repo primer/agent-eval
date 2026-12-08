@@ -8,7 +8,7 @@ import {info, warn} from '../logger'
 import {TreatmentSetupSchema, type TreatmentSetup} from '../treatment'
 import {BASE_IMAGE_BUILD_ARG, DEFAULT_DOCKER_IMAGE, NODE_USER} from '../sandbox/constants'
 import {getSandboxBaseImage, getSandboxImage, removeSandboxImage, type SandboxImage} from '../sandbox/images/sandbox'
-import {buildImage, getImageReference, removeImage, type ImageBuild} from '../docker'
+import {buildImage, getImageReference, getRunImageLabels, removeImage, type ImageBuild} from '../docker'
 import {parsePackageManager} from './package-manager'
 
 const PackageJsonSchema = z.object({
@@ -204,6 +204,7 @@ async function buildScenarioImage({
       buildargs,
       owner: run,
     })
+    const runLabels = run === undefined ? undefined : getRunImageLabels(run)
 
     info('Building image: %s', imageTag)
 
@@ -232,23 +233,18 @@ async function buildScenarioImage({
       },
     })
 
-    const image = await buildImage(
-      context,
-      buildargs === undefined
-        ? {
-            t: imageTag,
-          }
-        : {
-            buildargs,
-            t: imageTag,
-          },
-    )
+    const image = await buildImage(context, {
+      ...(buildargs === undefined ? {} : {buildargs}),
+      ...(runLabels === undefined ? {} : {labels: runLabels}),
+      t: imageTag,
+    })
 
     try {
       const sandboxImage = await getSandboxImage({
         image,
         base,
         name: imageName,
+        ...(runLabels === undefined ? {} : {runLabels}),
       })
       scenarioImages.set(sandboxImage, image)
 
@@ -283,12 +279,12 @@ async function buildScenarioImage({
  */
 async function removeScenarioImage(sandboxImage: SandboxImage): Promise<void> {
   const image = scenarioImages.get(sandboxImage) ?? sandboxImage
-  scenarioImages.delete(sandboxImage)
 
   if (image.tagName !== sandboxImage.tagName) {
     await removeSandboxImage(sandboxImage)
   }
   await removeImage(image)
+  scenarioImages.delete(sandboxImage)
 }
 
 const defaultScenarioSetup: TreatmentSetup = async ({sandbox}) => {

@@ -1,12 +1,23 @@
 import {PassThrough, Readable} from 'node:stream'
 import Docker from 'dockerode'
 import tarStream from 'tar-stream'
-import {debug, error as logError} from './logger'
+import {z} from 'zod'
+import {debug, error as logError, info, warn} from './logger'
 import {createHash} from 'node:crypto'
 
 const docker = new Docker()
 
 type ImageBuildOptions = Omit<Docker.ImageBuildOptions, 't'> & {t: string}
+const RUN_IMAGE_LABEL = 'dev.primer.agent-eval.run'
+
+const DockerDiskUsageSchema = z
+  .object({
+    Images: z.array(z.object({Size: z.number()}).passthrough()).default([]),
+    Containers: z.array(z.unknown()).default([]),
+    Volumes: z.array(z.unknown()).default([]),
+    BuildCache: z.array(z.object({Size: z.number()}).passthrough()).default([]),
+  })
+  .passthrough()
 
 const IMAGE_BUILD: unique symbol = Symbol('IMAGE_BUILD')
 type ImageBuild = {
@@ -23,42 +34,50 @@ type BuildProgressEvent = {
 }
 
 async function buildImage(context: NodeJS.ReadableStream, options: ImageBuildOptions): Promise<ImageBuild> {
-  const stream = await docker.buildImage(context, options)
+  try {
+    const stream = await docker.buildImage(context, {
+      ...options,
+      rm: true,
+      forcerm: true,
+    })
 
-  await new Promise<void>((resolve, reject) => {
-    // Docker reports failed build steps as progress events, not stream errors
-    let buildError: string | undefined
+    await new Promise<void>((resolve, reject) => {
+      // Docker reports failed build steps as progress events, not stream errors
+      let buildError: string | undefined
 
-    docker.modem.followProgress(
-      stream,
-      error => {
-        if (error) {
-          reject(error)
-        } else if (buildError !== undefined) {
-          reject(new Error(`Failed to build image ${options.t}: ${buildError}`))
-        } else {
-          resolve()
-        }
-      },
-      (event: BuildProgressEvent) => {
-        const errorMessage = event.errorDetail?.message ?? event.error
-        if (errorMessage !== undefined && buildError === undefined) {
-          buildError = errorMessage
-        }
-
-        if (event.stream) {
-          // Trim trailing newlines
-          const message = event.stream.replace(/[\r\n]+$/, '')
-          if (message) {
-            debug('[docker] %s', message)
+      docker.modem.followProgress(
+        stream,
+        error => {
+          if (error) {
+            reject(error)
+          } else if (buildError !== undefined) {
+            reject(new Error(`Failed to build image ${options.t}: ${buildError}`))
+          } else {
+            resolve()
           }
-        }
-      },
-    )
-  })
+        },
+        (event: BuildProgressEvent) => {
+          const errorMessage = event.errorDetail?.message ?? event.error
+          if (errorMessage !== undefined && buildError === undefined) {
+            buildError = errorMessage
+          }
 
-  return {
-    tagName: options.t,
+          if (event.stream) {
+            // Trim trailing newlines
+            const message = event.stream.replace(/[\r\n]+$/, '')
+            if (message) {
+              debug('[docker] %s', message)
+            }
+          }
+        },
+      )
+    })
+
+    return {
+      tagName: options.t,
+    }
+  } finally {
+    await logDockerDiskUsage(`build ${options.t}`)
   }
 }
 
@@ -218,6 +237,56 @@ async function removeImage(image: ImageBuild): Promise<void> {
     if (!isDockerNotFoundError(error)) {
       throw error
     }
+  } finally {
+    await logDockerDiskUsage(`remove ${image.tagName}`)
+  }
+}
+
+function getRunImageLabels(run: string): Record<string, string> {
+  return {
+    [RUN_IMAGE_LABEL]: run,
+  }
+}
+
+async function pruneRunImages(run: string): Promise<void> {
+  const filters = JSON.stringify({
+    label: [`${RUN_IMAGE_LABEL}=${run}`],
+  })
+  const result = await docker.pruneImages({filters})
+
+  info(
+    {
+      run,
+      deleted: result.ImagesDeleted?.length ?? 0,
+      spaceReclaimed: result.SpaceReclaimed ?? 0,
+    },
+    'Pruned dangling Docker images for run',
+  )
+
+  await logDockerDiskUsage(`prune run ${run}`)
+}
+
+async function logDockerDiskUsage(operation: string): Promise<void> {
+  try {
+    const usage = DockerDiskUsageSchema.parse(await docker.df())
+    info(
+      {
+        operation,
+        images: usage.Images.length,
+        imageBytes: usage.Images.reduce((total, image) => {
+          return total + image.Size
+        }, 0),
+        containers: usage.Containers.length,
+        volumes: usage.Volumes.length,
+        buildCache: usage.BuildCache.length,
+        buildCacheBytes: usage.BuildCache.reduce((total, cache) => {
+          return total + cache.Size
+        }, 0),
+      },
+      'Docker disk usage',
+    )
+  } catch (err) {
+    warn({err, operation}, 'Failed to read Docker disk usage')
   }
 }
 
@@ -359,6 +428,8 @@ export {
   buildImage,
   buildImageFromDockerfile,
   removeImage,
+  getRunImageLabels,
+  pruneRunImages,
   exec,
   getImageLabels,
   getImageTag,

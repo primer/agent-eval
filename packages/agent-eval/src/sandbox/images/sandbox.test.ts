@@ -130,6 +130,23 @@ test('adds sandbox layers without checking labels when the image does not use a 
   expect(buildImageFromDockerfile).toHaveBeenCalledOnce()
 })
 
+test('labels fallback sandbox images with their owning run', async () => {
+  const runLabels = {'dev.primer.agent-eval.run': 'run-1'}
+
+  await getSandboxImage({
+    image: {tagName: 'agent-eval/scenarios/run-owned:test'},
+    name: 'agent-eval/scenarios/run-owned',
+    runLabels,
+  })
+
+  expect(buildImageFromDockerfile).toHaveBeenCalledWith(
+    expect.any(String),
+    expect.objectContaining({
+      labels: runLabels,
+    }),
+  )
+})
+
 test('builds the sandbox base again after a failed build', async () => {
   const failure = new Error('Build failed')
   vi.mocked(buildImageFromDockerfile).mockRejectedValueOnce(failure)

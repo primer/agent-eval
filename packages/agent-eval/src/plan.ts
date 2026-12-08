@@ -8,6 +8,7 @@ import type {Trial} from './trial/trial'
 import type {RunTrialResult} from './trial/run'
 import {runTrial} from './trial/run'
 import {buildScenarioImage, removeScenarioImage, type Scenario} from './scenario/scenario'
+import {pruneRunImages} from './docker'
 import {selectShard, type Shard} from './shard'
 
 /**
@@ -114,19 +115,20 @@ async function runPlan<T extends Trial>({
   // Image tags are owned by this run so that other runs on the same Docker
   // daemon keep their images when this run removes its own
   const run = randomBytes(4).toString('hex')
-  const scenarioImages = createScenarioImageTracker(plan.trials)
+  const scenarioImages = createScenarioImageCache({
+    // Keep one idle image slot beyond the number of active trial containers.
+    capacity: Math.max(1, containerConcurrency + 1),
+    host,
+    run,
+  })
 
-  const results = await Promise.all(
+  // Wait for all trials before cleaning images, since some may still be using them after one fails.
+  const outcomes = await Promise.allSettled(
     plan.trials.map(async trial => {
-      try {
-        return await retry(() => {
-          return containerQueue.add(async () => {
-            const dockerImage = await buildScenarioImage({
-              host,
-              scenario: trial.scenario,
-              run,
-            })
-            scenarioImages.set(trial.scenario, dockerImage)
+      return await retry(() => {
+        return containerQueue.add(async () => {
+          const dockerImage = await scenarioImages.acquire(trial.scenario)
+          try {
             await using sandbox = await host.createSandbox({
               dockerImage,
             })
@@ -142,65 +144,193 @@ async function runPlan<T extends Trial>({
               trial,
               result,
             }
-          })
+          } finally {
+            await scenarioImages.release(trial.scenario, dockerImage)
+          }
         })
-      } finally {
-        await scenarioImages.release(trial.scenario)
-      }
+      })
     }),
   )
 
+  await scenarioImages.cleanup()
+
+  try {
+    await pruneRunImages(run)
+  } catch (err) {
+    warn({err, run}, 'Failed to prune dangling images for run')
+  }
+
+  const failed = outcomes.find((outcome): outcome is PromiseRejectedResult => {
+    return outcome.status === 'rejected'
+  })
+  if (failed) {
+    throw failed.reason
+  }
+
   return {
-    results,
+    results: outcomes.map(outcome => {
+      if (outcome.status === 'rejected') {
+        throw outcome.reason
+      }
+      return outcome.value
+    }),
   }
 }
 
-/**
- * Tracks the trials left for each scenario so that its images are removed
- * once its last trial settles. Scenarios from different directories can share
- * an ID, so every image built for an ID is removed with it.
- */
-function createScenarioImageTracker(trials: ReadonlyArray<Pick<Trial, 'scenario'>>) {
-  const remaining = new Map<string, number>()
-  const images = new Map<string, Map<string, SandboxImage>>()
+type ScenarioImageCacheEntry = {
+  image?: SandboxImage
+  pending: Promise<SandboxImage>
+  active: number
+  lastUsed: number
+  evicting: boolean
+}
 
-  for (const trial of trials) {
-    remaining.set(trial.scenario.id, (remaining.get(trial.scenario.id) ?? 0) + 1)
+type ScenarioImageCacheOptions = {
+  capacity: number
+  host: Host
+  run: string
+}
+
+function createScenarioImageCache({capacity, host, run}: ScenarioImageCacheOptions) {
+  const entries = new Map<string, ScenarioImageCacheEntry>()
+  const failedEvictions = new Set<SandboxImage>()
+  const capacityWaiters = new Set<() => void>()
+  let useCounter = 0
+
+  function getKey(scenario: Scenario): string {
+    return JSON.stringify([scenario.id, scenario.directory])
+  }
+
+  function notifyCapacityWaiters() {
+    for (const resolve of capacityWaiters) {
+      resolve()
+    }
+    capacityWaiters.clear()
+  }
+
+  function waitForCapacity(): Promise<void> {
+    return new Promise(resolve => {
+      capacityWaiters.add(resolve)
+    })
+  }
+
+  async function evict(key: string, entry: ScenarioImageCacheEntry): Promise<void> {
+    const image = entry.image
+    if (image === undefined) {
+      return
+    }
+
+    entry.evicting = true
+    info('Evicting scenario image: %s', image.tagName)
+    try {
+      await removeScenarioImage(image)
+      entries.delete(key)
+      notifyCapacityWaiters()
+    } catch (err) {
+      failedEvictions.add(image)
+      entries.delete(key)
+      notifyCapacityWaiters()
+      throw err
+    }
+  }
+
+  async function acquire(scenario: Scenario): Promise<SandboxImage> {
+    const key = getKey(scenario)
+    while (true) {
+      const cached = entries.get(key)
+      if (cached) {
+        if (cached.evicting) {
+          await waitForCapacity()
+          continue
+        }
+
+        cached.active += 1
+        cached.lastUsed = ++useCounter
+        try {
+          return await cached.pending
+        } catch (error) {
+          cached.active -= 1
+          notifyCapacityWaiters()
+          throw error
+        }
+      }
+
+      if (entries.size < capacity) {
+        break
+      }
+
+      const candidate = Array.from(entries.entries())
+        .filter(([, entry]) => {
+          return entry.active === 0 && entry.image !== undefined && !entry.evicting
+        })
+        .sort(([, first], [, second]) => {
+          return first.lastUsed - second.lastUsed
+        })[0]
+
+      if (candidate) {
+        await evict(candidate[0], candidate[1])
+      } else {
+        await waitForCapacity()
+      }
+    }
+
+    const pending = buildScenarioImage({
+      host,
+      scenario,
+      run,
+    })
+    const entry: ScenarioImageCacheEntry = {
+      pending,
+      active: 1,
+      lastUsed: ++useCounter,
+      evicting: false,
+    }
+    entries.set(key, entry)
+
+    try {
+      const image = await pending
+      entry.image = image
+      return image
+    } catch (error) {
+      entries.delete(key)
+      notifyCapacityWaiters()
+      throw error
+    }
+  }
+
+  async function release(scenario: Scenario, image: SandboxImage): Promise<void> {
+    const entry = entries.get(getKey(scenario))
+    if (!entry || entry.image?.tagName !== image.tagName) {
+      throw new Error(`Scenario image is not in the cache: ${image.tagName}`)
+    }
+
+    entry.active -= 1
+    entry.lastUsed = ++useCounter
+    notifyCapacityWaiters()
+  }
+
+  async function cleanup(): Promise<void> {
+    const cachedEntries = Array.from(entries.values())
+    entries.clear()
+    const images = [
+      ...failedEvictions,
+      ...cachedEntries.flatMap(entry => (entry.image === undefined ? [] : [entry.image])),
+    ]
+    failedEvictions.clear()
+
+    await Promise.all(
+      images.map(image => {
+        return removeScenarioImage(image).catch(err => {
+          warn({err}, 'Failed to remove scenario image: %s', image.tagName)
+        })
+      }),
+    )
   }
 
   return {
-    set(scenario: Scenario, image: SandboxImage) {
-      let scenarioImages = images.get(scenario.id)
-      if (!scenarioImages) {
-        scenarioImages = new Map()
-        images.set(scenario.id, scenarioImages)
-      }
-      scenarioImages.set(image.tagName, image)
-    },
-    async release(scenario: Scenario) {
-      const count = (remaining.get(scenario.id) ?? 1) - 1
-      remaining.set(scenario.id, count)
-      if (count > 0) {
-        return
-      }
-
-      const scenarioImages = images.get(scenario.id)
-      if (!scenarioImages) {
-        return
-      }
-
-      images.delete(scenario.id)
-
-      for (const image of scenarioImages.values()) {
-        info('Removing image: %s', image.tagName)
-
-        try {
-          await removeScenarioImage(image)
-        } catch (error) {
-          warn({err: error}, 'Failed to remove image: %s', image.tagName)
-        }
-      }
-    },
+    acquire,
+    cleanup,
+    release,
   }
 }
 

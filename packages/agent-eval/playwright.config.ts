@@ -1,6 +1,9 @@
 import path from 'node:path'
 import {defineConfig} from '@playwright/test'
 
+const port = '3100'
+const baseURL = `http://localhost:${port}`
+
 export default defineConfig({
   // https://playwright.dev/docs/api/class-testconfig#test-config-test-dir
   testDir: path.join(import.meta.dirname, 'e2e', 'ui'),
@@ -16,7 +19,7 @@ export default defineConfig({
     contextOptions: {
       reducedMotion: 'reduce',
     },
-    baseURL: 'http://localhost:3000',
+    baseURL,
     viewport: {
       width: 1280,
       height: 800,
@@ -30,7 +33,10 @@ export default defineConfig({
   },
   webServer: {
     command: 'script/setup-test-ui',
-    url: 'http://localhost:3000',
-    reuseExistingServer: !process.env.CI,
+    env: {
+      PORT: port,
+    },
+    url: baseURL,
+    reuseExistingServer: false,
   },
 })

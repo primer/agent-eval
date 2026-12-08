@@ -128,6 +128,13 @@ test('switches runners, updates trial details, retains available runners, and fa
         outputTokens: 401,
       }),
       createResult({
+        id: 'other-treatment-cli',
+        runner: 'copilot-cli',
+        treatment: 'Control',
+        model: 'gpt-5.6-luna',
+        outputTokens: 402,
+      }),
+      createResult({
         id: 'fallback-cli',
         runner: 'copilot-cli',
         treatment: 'Benchmark',
@@ -180,6 +187,15 @@ test('switches runners, updates trial details, retains available runners, and fa
   expect(findButton(container, 'Runner: Copilot SDK').disabled).toBe(true)
   expect(container.textContent).toMatch(/401\s*output tokens/)
   expect(container.textContent).toContain('other-model-sdk.txt')
+
+  await selectOption(container, 'Treatment: Benchmark', 'Control')
+  expect(findButton(container, 'Runner: Copilot CLI').disabled).toBe(true)
+  expect(container.textContent).toMatch(/402\s*output tokens/)
+  expect(container.textContent).toContain('other-treatment-cli.txt')
+
+  await selectOption(container, 'Treatment: Control', 'Benchmark')
+  expect(findButton(container, 'Runner: Copilot SDK').disabled).toBe(true)
+  expect(container.textContent).toMatch(/401\s*output tokens/)
 
   await selectOption(container, 'Model: gpt-5.6-luna (medium)', 'gpt-5.6-neon (medium)')
   expect(findButton(container, 'Runner: Copilot CLI').disabled).toBe(true)

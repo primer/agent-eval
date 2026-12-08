@@ -50,7 +50,7 @@ export function BenchmarkLayout({
   children: React.ReactNode
 }) {
   return (
-    <PageLayout containerWidth="full" padding="none" columnGap="none">
+    <PageLayout className={styles.layout} containerWidth="full" padding="none" columnGap="none">
       <PageLayout.Pane
         position="start"
         width="medium"

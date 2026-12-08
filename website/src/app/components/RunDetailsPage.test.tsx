@@ -188,6 +188,23 @@ test('provides a selector for every repeated trial and result detail tab', async
   expect(html).not.toContain('empty state renders')
 })
 
+test('labels the compact selectors and disables them without alternatives', async () => {
+  const run = await createExperimentRunDetails('2026-09-15', createExperimentOutput([createTrial()]))
+  const html = renderToStaticMarkup(<RunDetailsPage resource={resource} run={run} />)
+
+  expect(html).toMatch(
+    /<button(?=[^>]*aria-label="Model: gpt-5\.6-sol \(medium\)")(?=[^>]*aria-haspopup="dialog")(?=[^>]*data-size="small")(?=[^>]*disabled="")[^>]*>/,
+  )
+  expect(html).toMatch(
+    /<button(?=[^>]*aria-label="Treatment: Control")(?=[^>]*aria-haspopup="dialog")(?=[^>]*data-size="small")(?=[^>]*disabled="")[^>]*>/,
+  )
+  expect(html).toMatch(/<button(?=[^>]*aria-label="Runner: Copilot CLI")(?=[^>]*disabled="")[^>]*>/)
+  const text = html.replace(/<[^>]*>/g, '')
+  expect(text).toContain('Model: gpt-5.6-sol (medium)')
+  expect(text).toContain('Treatment: Control')
+  expect(text).toContain('Runner: Copilot CLI')
+})
+
 test('renders an empty state for a current run without trials', () => {
   const html = renderToStaticMarkup(
     <RunDetailsPage
@@ -225,18 +242,45 @@ test.each([
   const run = await createExperimentRunDetails('2026-09-15', createExperimentOutput([createTrial({runner})]))
   const html = renderToStaticMarkup(<RunDetailsPage resource={resource} run={run} />)
   expect(html).toContain(`aria-label="Runner: ${label}"`)
-  expect(html).toContain(`>${label}</span>`)
+  expect(html.replace(/<[^>]*>/g, '')).toContain(`Runner: ${label}`)
   expect(html).toContain('result-0-code-tab')
 })
 
-test('identifies each runner in the trial selector for a mixed run', async () => {
+test.each([
+  {
+    name: 'the same model and treatment',
+    overrides: {},
+    disabled: false,
+  },
+  {
+    name: 'a different treatment',
+    overrides: {treatmentId: 'benchmark'},
+    disabled: true,
+  },
+  {
+    name: 'a different model',
+    overrides: {
+      model: {
+        name: 'gpt-5.6-luna' as const,
+        reasoningEffort: 'medium' as const,
+      },
+    },
+    disabled: true,
+  },
+])('scopes runner choices when another runner uses $name', async ({overrides, disabled}) => {
   const run = await createExperimentRunDetails(
     '2026-09-15',
-    createExperimentOutput([createTrial({runner: 'copilot-cli'}), createTrial({id: 'trial-2', runner: 'copilot-sdk'})]),
+    createExperimentOutput([
+      createTrial({runner: 'copilot-cli'}),
+      createTrial({id: 'trial-2', runner: 'copilot-sdk', ...overrides}),
+    ]),
   )
   const html = renderToStaticMarkup(<RunDetailsPage resource={resource} run={run} />)
-  expect(html).toContain('Trial 1 (trial-1) - Copilot CLI')
-  expect(html).toContain('Trial 2 (trial-2) - Copilot SDK')
+  const runnerTrigger = html.match(/<button\b[^>]*aria-label="Runner: Copilot CLI"[^>]*>/)?.[0]
+
+  expect(runnerTrigger).toBeDefined()
+  expect(runnerTrigger?.includes('disabled=""')).toBe(disabled)
+  expect(html).not.toContain('Trial 2 (trial-2) - Copilot SDK')
 })
 
 test.each(['benchmarks', 'experiments'] as const)(

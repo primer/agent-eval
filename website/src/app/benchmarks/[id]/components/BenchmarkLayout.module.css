@@ -1,3 +1,9 @@
+.layout {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+}
+
 /* Align tab labels with the page title by offsetting the item padding */
 .tabs {
   margin-inline-start: calc(-1 * var(--base-size-8));

@@ -14,6 +14,7 @@ export default defineConfig({
       'packages/*/vitest.config.ts',
       'packages/*/vitest.browser.config.ts',
       'website/vitest.config.ts',
+      'website/vitest.browser.config.ts',
     ],
   },
 })

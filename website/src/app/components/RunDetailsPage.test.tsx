@@ -184,7 +184,7 @@ test('provides a selector for every repeated trial and result detail tab', async
   expect(html).toContain('result-0-insights-tab')
   expect(html).toContain('result-0-code-tab')
   expect(html).not.toContain('Tests passed')
-  expect(html).toContain('No UI walkthrough was recorded.')
+  expect(html).toMatch(/<h3\b[^>]*>No UI walkthrough<\/h3>/)
   expect(html).not.toContain('empty state renders')
 })
 

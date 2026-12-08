@@ -15,9 +15,9 @@ export function PageHeader() {
         <Link className={`${styles.brandLink} flex gap-x-3 items-center px-6`} href="/">
           <MarkGithubIcon size={32} />
           <span>
-            <span className={styles.brandName}>primer</span>
+            <span>primer</span>
             <span className="px-2 text-body-small">/</span>
-            <span className={`${styles.brandName} font-semibold`}>agent-eval</span>
+            <span className="font-semibold">agent-eval</span>
           </span>
         </Link>
         <UnderlineNav aria-label="Agent eval" className={`${styles.navigation} grow shrink basis-full`}>

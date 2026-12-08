@@ -1,5 +1,15 @@
 # @primer/agent-eval
 
+## 0.22.0
+
+### Minor Changes
+
+- 5d91b0b: Limit how many Docker scenario images are retained during runs to reduce disk usage. The cache defaults to container concurrency plus one; use `--scenario-image-cache-size` to override it.
+
+### Patch Changes
+
+- 23f58f0: Fix missing visual walkthroughs when the separate capture model is unavailable by using the trial's configured model.
+
 ## 0.21.0
 
 ### Minor Changes

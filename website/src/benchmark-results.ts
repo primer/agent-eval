@@ -269,36 +269,57 @@ type CheckRollup = Pick<CheckSummary, 'type' | 'unit' | 'direction' | 'sum' | 'c
   expected: number
 }
 
-function getCheckGroupKey(check: CheckSummary): string {
+type CheckDimension = Pick<CheckSummary, 'scenarioId' | 'type' | 'unit' | 'direction'> & {
+  key: string
+}
+
+function getCheckDimensions(checks: Array<Map<string, CheckSummary>>): Array<CheckDimension> {
+  const dimensions = new Map<string, CheckSummary>()
+  for (const summary of checks) {
+    for (const [key, check] of summary) {
+      dimensions.set(key, check)
+    }
+  }
+  return [...dimensions].map(([key, check]) => {
+    return {key, ...check}
+  })
+}
+
+function getCheckGroupKey(check: CheckDimension): string {
   return JSON.stringify(['checks', check.type, check.unit ?? null, check.direction ?? null])
 }
 
-// Pools check results by type, unit, and direction, matching the run summary rollup.
+// Pools the union of both treatments' check dimensions by type, unit, and direction.
 function rollupChecks({
   checks,
   scenarioRuns,
+  dimensions,
 }: {
   checks: Map<string, CheckSummary>
   scenarioRuns: Map<string, number>
+  dimensions: Array<CheckDimension>
 }): Map<string, CheckRollup> {
   const rollups = new Map<string, CheckRollup>()
-  for (const check of checks.values()) {
-    const key = getCheckGroupKey(check)
+  for (const dimension of dimensions) {
+    const key = getCheckGroupKey(dimension)
     const rollup = rollups.get(key) ?? {
-      type: check.type,
-      unit: check.unit,
-      direction: check.direction,
+      type: dimension.type,
+      unit: dimension.unit,
+      direction: dimension.direction,
       sum: 0,
       count: 0,
       skipped: 0,
       errors: 0,
       expected: 0,
     }
-    rollup.sum += check.sum
-    rollup.count += check.count
-    rollup.skipped += check.skipped
-    rollup.errors += check.errors
-    rollup.expected += scenarioRuns.get(check.scenarioId) ?? 0
+    rollup.expected += scenarioRuns.get(dimension.scenarioId) ?? 0
+    const check = checks.get(dimension.key)
+    if (check) {
+      rollup.sum += check.sum
+      rollup.count += check.count
+      rollup.skipped += check.skipped
+      rollup.errors += check.errors
+    }
     rollups.set(key, rollup)
   }
   return rollups
@@ -358,8 +379,9 @@ function createTrendPoint(
   }
   // Validate matching check types, units, and directions before comparing them.
   formatChecks(benchmark, control)
-  const benchmarkChecks = rollupChecks(benchmark)
-  const controlChecks = rollupChecks(control)
+  const dimensions = getCheckDimensions([control.checks, benchmark.checks])
+  const benchmarkChecks = rollupChecks({...benchmark, dimensions})
+  const controlChecks = rollupChecks({...control, dimensions})
   for (const [id, rollup] of new Map([...controlChecks, ...benchmarkChecks])) {
     definitions.set(id, {
       id,

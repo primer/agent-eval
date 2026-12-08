@@ -1,6 +1,6 @@
 'use client'
 
-import {SegmentedControl} from '@primer/react'
+import {Button, SegmentedControl} from '@primer/react'
 import {Blankslate} from '@primer/react/experimental'
 import {ChevronDownIcon, ToolsIcon} from '@primer/octicons-react'
 import {useId, useMemo, useState} from 'react'
@@ -235,28 +235,39 @@ function TimeRow({
   onHighlight: HighlightProps['onHighlight']
 }) {
   return (
-    <li
-      className="flex flex-col gap-1"
-      onMouseEnter={() => {
-        onHighlight({grouping, name: summary.name})
-      }}
-      onMouseLeave={() => {
-        onHighlight(null)
-      }}
-    >
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-body-small">
-        {grouping === 'tool' ? <code className="break-all">{summary.name}</code> : <span>{summary.name}</span>}
-        <span className="text-muted tabular-nums">{getSummaryDetail(summary)}</span>
-      </div>
-      <div aria-hidden="true" className="h-1.5 bg-muted rounded-full overflow-hidden">
-        <div
-          className="h-full rounded-full"
-          style={{
-            width: `${toPercent(summary.totalMs, maxMs)}%`,
-            backgroundColor: toolTypeColors[summary.toolType],
-          }}
-        />
-      </div>
+    <li>
+      <Button
+        aria-label={`Highlight ${summary.name} in the activity timeline`}
+        className={classes.highlightButton}
+        onBlur={() => {
+          onHighlight(null)
+        }}
+        onFocus={() => {
+          onHighlight({grouping, name: summary.name})
+        }}
+        onMouseEnter={() => {
+          onHighlight({grouping, name: summary.name})
+        }}
+        onMouseLeave={() => {
+          onHighlight(null)
+        }}
+        size="small"
+        variant="invisible"
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-body-small">
+          {grouping === 'tool' ? <code className="break-all">{summary.name}</code> : <span>{summary.name}</span>}
+          <span className="text-muted tabular-nums">{getSummaryDetail(summary)}</span>
+        </div>
+        <div aria-hidden="true" className="h-1.5 bg-muted rounded-full overflow-hidden">
+          <div
+            className="h-full rounded-full"
+            style={{
+              width: `${toPercent(summary.totalMs, maxMs)}%`,
+              backgroundColor: toolTypeColors[summary.toolType],
+            }}
+          />
+        </div>
+      </Button>
     </li>
   )
 }
@@ -272,24 +283,34 @@ function ToolTypeLegend({
     <ul aria-label="Tool types" className="list-none m-0 p-0 flex flex-wrap gap-x-4 gap-y-1 text-caption text-muted">
       {summaries.map(summary => {
         return (
-          <li
-            className="flex items-center gap-1.5"
-            key={summary.name}
-            onMouseEnter={() => {
-              onHighlight({grouping: 'type', name: summary.name})
-            }}
-            onMouseLeave={() => {
-              onHighlight(null)
-            }}
-          >
-            <span
-              aria-hidden="true"
-              className="inline-block size-2 rounded-full"
-              style={{
-                backgroundColor: toolTypeColors[summary.toolType],
+          <li key={summary.name}>
+            <Button
+              aria-label={`Highlight ${summary.name} tools in the activity timeline`}
+              className={classes.legendButton}
+              onBlur={() => {
+                onHighlight(null)
               }}
-            />
-            {summary.name}
+              onFocus={() => {
+                onHighlight({grouping: 'type', name: summary.name})
+              }}
+              onMouseEnter={() => {
+                onHighlight({grouping: 'type', name: summary.name})
+              }}
+              onMouseLeave={() => {
+                onHighlight(null)
+              }}
+              size="small"
+              variant="invisible"
+            >
+              <span
+                aria-hidden="true"
+                className="inline-block size-2 rounded-full"
+                style={{
+                  backgroundColor: toolTypeColors[summary.toolType],
+                }}
+              />
+              {summary.name}
+            </Button>
           </li>
         )
       })}

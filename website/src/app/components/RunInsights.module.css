@@ -36,6 +36,26 @@
   rotate: -90deg;
 }
 
+.highlightButton {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--base-size-4);
+  padding: 0;
+  text-align: left;
+}
+
+.legendButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--base-size-4);
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .chevron {
     transition: none;

@@ -23,7 +23,7 @@ async function getBenchmarkRunPageProps({
   if (date === EMPTY_PARAM) {
     notFound()
   }
-  const [benchmark, runs, run] = await Promise.all([getBenchmark(id), listBenchmarkRuns(id), getBenchmarkRun(id, date)])
+  const [benchmark, run] = await Promise.all([getBenchmark(id), getBenchmarkRun(id, date)])
   if (!run) {
     notFound()
   }
@@ -47,7 +47,6 @@ async function getBenchmarkRunPageProps({
   const base = {
     benchmark,
     date,
-    runCount: runs.length,
     capabilityId,
     scenarioCount,
   }
@@ -71,18 +70,13 @@ async function getBenchmarkRunPageProps({
       collectionHref: '/benchmarks',
       href: `/benchmarks/${benchmark.id}` as Route,
     },
-    run: await createBenchmarkRunDetails(run),
+    run: await createBenchmarkRunDetails(run, trials),
   })
   return {
     ...base,
     content: {
       type: 'scenarios',
-      run: {
-        ...details,
-        results: details.results.filter(result => {
-          return capabilityId === undefined || result.capability?.id === capabilityId
-        }),
-      },
+      run: details,
     },
   }
 }

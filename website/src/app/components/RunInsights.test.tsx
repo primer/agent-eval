@@ -53,3 +53,10 @@ test('shows an empty state when no tool calls are recorded', () => {
   expect(html).toContain('No tool calls were recorded for this trial.')
   expect(html).not.toContain('All tools')
 })
+
+test('makes tool summaries and type legend keyboard focusable', () => {
+  const html = renderToStaticMarkup(<RunInsights entries={entries} sessionDurationMs={294_000} />)
+
+  expect(html).toContain('aria-label="Highlight bash in the activity timeline"')
+  expect(html).toContain('aria-label="Highlight Shell tools in the activity timeline"')
+})

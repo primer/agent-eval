@@ -82,6 +82,9 @@ test('links shared experiment scenarios to distinct capability targets and shows
     expect(targets).toContain(new URL(href, 'https://example.test').hash.slice(1))
   }
   expect(details).toContain('All capabilities')
-  expect(details).toContain('Components / scenario-a')
-  expect(details).toContain('Layout / scenario-a')
+  expect(details).toMatch(/<p[^>]*>Components<\/p>/)
+  expect(details).toMatch(/<p[^>]*>Layout<\/p>/)
+  expect(
+    [...details.matchAll(/<h2[^>]+id="result-\d+-heading"[^>]*>([^<]+)<\/h2>/g)].map(([, heading]) => heading),
+  ).toEqual(['scenario-a', 'scenario-a'])
 })

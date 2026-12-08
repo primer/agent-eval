@@ -14,7 +14,6 @@ import {CapabilityPerformance} from '../../benchmarks/[id]/components/Capability
 export type RunPageProps = {
   benchmark: Benchmark
   date: string
-  runCount: number
   capabilityId?: string
   scenarioCount: number
   content:

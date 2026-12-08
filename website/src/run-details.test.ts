@@ -239,6 +239,30 @@ test.each([
   })
 })
 
+test('prepares only the requested benchmark trials', async () => {
+  const output = createBenchmarkOutput([
+    createTrial({id: 'selected'}),
+    createTrial({id: 'excluded', scenarioId: 'another-scenario'}),
+  ])
+  const selected = output.trials.get('selected')!
+  const details = await createBenchmarkRunDetails(
+    {
+      id: '2026-09-15',
+      name: '2026-09-15',
+      date: new Date('2026-09-15'),
+      directory: '/results/benchmark',
+      output,
+    },
+    [selected],
+  )
+
+  expect(
+    details.results.map(result => {
+      return result.id
+    }),
+  ).toEqual(['selected'])
+})
+
 test('keeps repeated trials and session transcripts distinct while aggregating implementation usage', async () => {
   const agentSession = {
     ...session,

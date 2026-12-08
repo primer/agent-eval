@@ -145,7 +145,6 @@ test('run capability navigation keeps the current run tab and scopes the tabs to
     <RunPage
       benchmark={benchmark}
       date="2026-10-19"
-      runCount={1}
       capabilityId="icons"
       scenarioCount={1}
       content={{

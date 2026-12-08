@@ -4,10 +4,10 @@ import {getBenchmarkOverviewData, getBenchmarkPageResults, type BenchmarkRun} fr
 import {formatChecks, summarizeTrials} from './check-results'
 import {createBenchmarkOutput, createTrial, session} from './test-fixtures'
 
-function outcomes(statuses: Array<'passed' | 'failed' | 'skipped'>): Array<CheckOutput> {
+function outcomes(statuses: Array<'passed' | 'failed' | 'skipped'>, name = 'tests'): Array<CheckOutput> {
   return [
     {
-      check: {name: 'tests', files: []},
+      check: {name, files: []},
       result: {
         type: 'outcomes',
         outcomes: statuses.map(status => {
@@ -134,6 +134,28 @@ test('isolates capability comparisons and trends when the same scenario appears 
   })
   expect(a?.metrics[checks!.id]).toMatchObject({value: 100, controlValue: 50, change: 100})
   expect(b?.metrics[checks!.id]).toMatchObject({value: 0, controlValue: 100})
+})
+
+test('includes checks from both treatments when reporting trend coverage', () => {
+  const output = createBenchmarkOutput([
+    createTrial({id: 'control', checks: [...outcomes(['passed']), ...outcomes(['failed'], 'lint')]}),
+    createTrial({id: 'benchmark', treatmentId: 'benchmark', checks: outcomes(['passed'])}),
+  ])
+  const overview = getBenchmarkOverviewData([run(output)])
+  const checkMetric = overview.metrics.find(metric => {
+    return metric.percentage
+  })
+  const point = overview.trends.find(trend => {
+    return trend.capabilityId === 'a'
+  })
+
+  expect(checkMetric).toBeDefined()
+  expect(point?.metrics[checkMetric!.id]).toMatchObject({
+    value: 100,
+    raw: '100.0% [1/2 check results with values]',
+    controlValue: 50,
+    controlRaw: '50.0%',
+  })
 })
 
 test('compares AI credits and reports sessions without usage totals as unmeasured', () => {

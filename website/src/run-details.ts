@@ -1,6 +1,13 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import type {CheckOutput, CopilotRunner, ExperimentOutput, ExperimentTrialOutput, JudgeOutput} from '@primer/agent-eval'
+import type {
+  BenchmarkTrialOutput,
+  CheckOutput,
+  CopilotRunner,
+  ExperimentOutput,
+  ExperimentTrialOutput,
+  JudgeOutput,
+} from '@primer/agent-eval'
 import type {BenchmarkRun} from './benchmark-results'
 import {formatChecks, summarizeTrials} from './check-results'
 import {getWorkspaceFiles, type WorkspaceFiles} from './workspace-files'
@@ -480,8 +487,19 @@ function createReferenceFiles(files: CheckOutput['check']['files']): CheckOutput
   })
 }
 
-async function createBenchmarkRunDetails(run: BenchmarkRun): Promise<RunDetails> {
-  return createExperimentRunDetails(run.name, run.output, 'benchmarks', run.directory)
+async function createBenchmarkRunDetails(
+  run: BenchmarkRun,
+  trials: ReadonlyArray<BenchmarkTrialOutput> = [...run.output.trials.values()],
+): Promise<RunDetails> {
+  const output = {
+    ...run.output,
+    trials: new Map(
+      trials.map(trial => {
+        return [trial.id, trial]
+      }),
+    ),
+  }
+  return createExperimentRunDetails(run.name, output, 'benchmarks', run.directory)
 }
 
 export {

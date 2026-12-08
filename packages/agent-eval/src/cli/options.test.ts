@@ -1,7 +1,7 @@
 import {parseArgs} from 'citty'
 import {expect, test} from 'vitest'
 import {createScenarioPlan} from '../scenario/plan'
-import {runnerFilterOption, runnerOption} from './options'
+import {getConcurrencyValue, runnerFilterOption, runnerOption, scenarioImageCacheSizeOption} from './options'
 
 test.each([
   {
@@ -43,4 +43,17 @@ test('leaves saved-plan runner filtering unset by default', () => {
   const parsed = parseArgs<typeof options>([], options)
 
   expect(parsed.runner).toBeUndefined()
+})
+
+test('parses a scenario image cache size and requires a positive integer', () => {
+  const options = {
+    'scenario-image-cache-size': scenarioImageCacheSizeOption,
+  }
+
+  const parsed = parseArgs<typeof options>(['--scenario-image-cache-size', '8'], options)
+
+  expect(getConcurrencyValue(parsed['scenario-image-cache-size']!, 'scenario-image-cache-size')).toBe(8)
+  expect(() => getConcurrencyValue('0', 'scenario-image-cache-size')).toThrow(
+    'Expected --scenario-image-cache-size to be a positive integer, received: "0"',
+  )
 })

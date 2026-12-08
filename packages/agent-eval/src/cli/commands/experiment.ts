@@ -17,6 +17,7 @@ import {
   benchmarksOption,
   copilotConcurrencyOption,
   containerConcurrencyOption,
+  scenarioImageCacheSizeOption,
   experimentsOption,
   getConcurrencyValue,
   getCopilotToken,
@@ -144,6 +145,7 @@ const experimentCommand = defineCommand({
             experiments: experimentsOption,
             'copilot-concurrency': copilotConcurrencyOption,
             'container-concurrency': containerConcurrencyOption,
+            'scenario-image-cache-size': scenarioImageCacheSizeOption,
             'output-dir': outputDirectoryOption,
             'plan-path': {
               type: 'string',
@@ -160,6 +162,10 @@ const experimentCommand = defineCommand({
             const experimentsDirectory = path.resolve(args.experiments)
             const copilotConcurrency = getConcurrencyValue(args['copilot-concurrency'], 'copilot-concurrency')
             const containerConcurrency = getConcurrencyValue(args['container-concurrency'], 'container-concurrency')
+            const scenarioImageCacheSize =
+              args['scenario-image-cache-size'] === undefined
+                ? undefined
+                : getConcurrencyValue(args['scenario-image-cache-size'], 'scenario-image-cache-size')
             const scenariosDirectory = path.resolve(args.scenarios)
             const resultsDirectory = path.resolve(args['output-dir'])
             const artifactsDirectory = path.join(resultsDirectory, 'artifacts')
@@ -174,6 +180,7 @@ const experimentCommand = defineCommand({
               experimentsDirectory,
               copilotConcurrency,
               containerConcurrency,
+              scenarioImageCacheSize,
               outputPath,
               resultsDirectory,
               scenariosDirectory,
@@ -208,6 +215,7 @@ const experimentCommand = defineCommand({
               containerConcurrency,
               copilotToken,
               plan,
+              scenarioImageCacheSize,
             })
             const output = createExperimentOutput({experiment: manifest.experiment, runPlanResult})
             await writeExperimentOutput({output, outputPath})
@@ -226,6 +234,7 @@ const experimentCommand = defineCommand({
         experiments: experimentsOption,
         'copilot-concurrency': copilotConcurrencyOption,
         'container-concurrency': containerConcurrencyOption,
+        'scenario-image-cache-size': scenarioImageCacheSizeOption,
         name: {
           type: 'positional',
           description: 'The name of the experiment to run',
@@ -242,6 +251,10 @@ const experimentCommand = defineCommand({
         const experimentsDirectory = path.resolve(args.experiments)
         const copilotConcurrency = getConcurrencyValue(args['copilot-concurrency'], 'copilot-concurrency')
         const containerConcurrency = getConcurrencyValue(args['container-concurrency'], 'container-concurrency')
+        const scenarioImageCacheSize =
+          args['scenario-image-cache-size'] === undefined
+            ? undefined
+            : getConcurrencyValue(args['scenario-image-cache-size'], 'scenario-image-cache-size')
         const scenariosDirectory = path.resolve(args.scenarios)
         const resultsDirectory = path.resolve(args['output-dir'])
         const artifactsDirectory = path.join(resultsDirectory, 'artifacts')
@@ -254,6 +267,7 @@ const experimentCommand = defineCommand({
           experimentsDirectory,
           copilotConcurrency,
           containerConcurrency,
+          scenarioImageCacheSize,
           outputPath,
           resultsDirectory,
           scenariosDirectory,
@@ -272,6 +286,7 @@ const experimentCommand = defineCommand({
           containerConcurrency,
           copilotToken,
           plan,
+          scenarioImageCacheSize,
         })
         const output = createExperimentOutput({experiment, runPlanResult})
         await writeExperimentOutput({

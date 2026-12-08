@@ -154,6 +154,17 @@ test('scenario images owned by a run use their own tag for the same contents', a
   expect(first.tagName).toBe(shared.tagName.replace(':', ':a1b2c3d4-'))
   expect(second.tagName).toBe(shared.tagName.replace(':', ':e5f6a7b8-'))
   expect(buildImage).toHaveBeenCalledTimes(3)
+  expect(
+    vi.mocked(buildImage).mock.calls.map(([, options]) => {
+      return options.labels
+    }),
+  ).toEqual([undefined, {'dev.primer.agent-eval.run': 'a1b2c3d4'}, {'dev.primer.agent-eval.run': 'e5f6a7b8'}])
+  expect(getSandboxImage).toHaveBeenNthCalledWith(
+    2,
+    expect.objectContaining({
+      runLabels: {'dev.primer.agent-eval.run': 'a1b2c3d4'},
+    }),
+  )
 })
 
 test('Reference images copy scenario files onto a sandbox base built from the referenced image', async () => {
@@ -271,6 +282,44 @@ test('removing a scenario image removes added sandbox layers first and keeps the
   await removeScenarioImage(sandboxImage)
 
   expect(calls).toEqual([sandboxImage.tagName, sandboxImage.tagName.replace(/-sandbox$/, '')])
+})
+
+test('removing a scenario image preserves its source when cleanup partially fails', async () => {
+  const host = VirtualHost.create({
+    '/scenarios/example/Dockerfile': 'FROM node:26-slim\n',
+  })
+  const cleanupFailure = new Error('Failed to remove scenario image')
+  vi.mocked(getSandboxImage).mockImplementationOnce(async ({image}) => {
+    return {
+      ...image,
+      tagName: `${image.tagName}-sandbox`,
+    } as Awaited<ReturnType<typeof getSandboxImage>>
+  })
+  vi.mocked(removeImage).mockRejectedValueOnce(cleanupFailure)
+
+  const sandboxImage = await buildScenarioImage({
+    host,
+    scenario: {
+      id: 'example',
+      directory: '/scenarios/example',
+      prompt: 'Update the example',
+      tags: [],
+      checks: [],
+      judges: [],
+      image: {
+        type: 'Build',
+        dockerfile: '/scenarios/example/Dockerfile',
+        context: '/scenarios/example',
+        args: {},
+      },
+    },
+  })
+
+  await expect(removeScenarioImage(sandboxImage)).rejects.toBe(cleanupFailure)
+  await removeScenarioImage(sandboxImage)
+
+  expect(removeSandboxImage).toHaveBeenCalledTimes(2)
+  expect(removeImage).toHaveBeenCalledTimes(2)
 })
 
 test('Build images that do not use the sandbox base skip building it', async () => {

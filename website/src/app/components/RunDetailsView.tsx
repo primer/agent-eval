@@ -1,9 +1,18 @@
 'use client'
 
-import {Breadcrumbs, Button, FormControl, Label, PageHeader, PageLayout, Select, UnderlineNav} from '@primer/react'
+import {
+  Breadcrumbs,
+  Button,
+  FormControl,
+  PageHeader,
+  PageLayout,
+  Select,
+  SelectPanel,
+  UnderlineNav,
+} from '@primer/react'
 import {Blankslate, DataTable, Table} from '@primer/react/experimental'
 import type {RunDetails, TranscriptEntry} from '../../run-details'
-import {CheckIcon, DotFillIcon, ToolsIcon, XIcon} from '@primer/octicons-react'
+import {CheckIcon, DotFillIcon, ToolsIcon, TriangleDownIcon, XIcon} from '@primer/octicons-react'
 import {RunInsights} from './RunInsights'
 import {loadTrialDetails, loadTrialTranscript} from '../../run-data-client'
 import type {Route} from 'next'
@@ -250,9 +259,10 @@ function ResultTabs({index, result}: {index: number; result: RunResult}) {
   const panelId = `result-${index}-${selectedTab}-panel`
 
   return (
-    <section className="bg-default border border-default rounded-lg overflow-hidden">
+    <section>
       <UnderlineNav
         aria-label={`${result.capability ? `${result.capability.name} / ` : ''}${result.scenarioId} result details`}
+        variant="flush"
       >
         <UnderlineNav.Item
           aria-current={selectedTab === 'walkthrough' ? 'page' : undefined}
@@ -325,7 +335,7 @@ function ResultTabs({index, result}: {index: number; result: RunResult}) {
           Code
         </UnderlineNav.Item>
       </UnderlineNav>
-      <div aria-labelledby={tabIds[selectedTab]} className="p-4" id={panelId} role="region">
+      <div aria-labelledby={tabIds[selectedTab]} className="py-4" id={panelId} role="region">
         {selectedTab === 'code' ? (
           <FileExplorer key={result.id} workspace={result.workspace} />
         ) : selectedTab === 'insights' ? (
@@ -454,6 +464,73 @@ function MetricCard({
   )
 }
 
+function ScenarioSelector({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string
+  options: ReadonlyArray<{
+    value: string
+    label: string
+  }>
+  value: string
+  onChange: (value: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [filter, setFilter] = useState('')
+  const items = options.map(option => {
+    return {
+      id: option.value,
+      text: option.label,
+    }
+  })
+  const selected = items.find(item => {
+    return item.id === value
+  })
+  const filteredItems = items.filter(item => {
+    return item.text.toLowerCase().includes(filter.toLowerCase())
+  })
+
+  return (
+    <SelectPanel
+      title={`Select ${label.toLowerCase()}`}
+      placeholderText={`Filter ${label.toLowerCase()}s`}
+      open={open}
+      onOpenChange={nextOpen => {
+        setOpen(nextOpen)
+        if (!nextOpen) {
+          setFilter('')
+        }
+      }}
+      items={filteredItems}
+      filterValue={filter}
+      selected={selected}
+      onSelectedChange={item => {
+        if (typeof item?.id === 'string') {
+          onChange(item.id)
+        }
+      }}
+      onFilterChange={setFilter}
+      renderAnchor={({children, ...anchorProps}) => {
+        return (
+          <Button
+            {...anchorProps}
+            aria-label={`${label}: ${selected?.text ?? value}`}
+            aria-haspopup="dialog"
+            disabled={options.length <= 1}
+            size="small"
+            trailingAction={TriangleDownIcon}
+          >
+            {label}: {children}
+          </Button>
+        )
+      }}
+    />
+  )
+}
+
 function ScenarioResults({
   group,
   index,
@@ -471,9 +548,12 @@ function ScenarioResults({
     return firstLabel.localeCompare(secondLabel)
   })
 
-  const [selectedModel, setSelectedModel] = useState(getModelValue(group.results[0]))
-  const [selectedTreatment, setSelectedTreatment] = useState(group.results[0].treatment)
   const [selectedTrial, setSelectedTrial] = useState(group.results[0].id)
+  const selectedResult =
+    group.results.find(result => {
+      return result.id === selectedTrial
+    }) ?? group.results[0]
+  const selectedModel = getModelValue(selectedResult)
   const resultsForSelectedModel = group.results.filter(result => {
     return getModelValue(result) === selectedModel
   })
@@ -482,93 +562,105 @@ function ScenarioResults({
       return firstTreatment.localeCompare(secondTreatment)
     },
   )
-  const activeTreatment = treatmentOptions.includes(selectedTreatment) ? selectedTreatment : treatmentOptions[0]
-  const trials = resultsForSelectedModel.filter(result => {
-    return result.treatment === activeTreatment
+  const resultsForSelectedTreatment = resultsForSelectedModel.filter(result => {
+    return result.treatment === selectedResult.treatment
   })
-  const selectedResult =
-    trials.find(result => {
-      return result.id === selectedTrial
-    }) ??
-    trials[0] ??
-    group.results[0]
+  const runnerOptions = Array.from(
+    new Map(
+      resultsForSelectedTreatment.map(result => {
+        return [result.runner, getRunnerLabel(result)]
+      }),
+    ),
+  ).toSorted(([, firstLabel], [, secondLabel]) => {
+    return firstLabel.localeCompare(secondLabel)
+  })
+  const trials = resultsForSelectedTreatment.filter(result => {
+    return result.runner === selectedResult.runner
+  })
 
   const resultHeadingId = `result-${index}-heading`
-  const summaryHeadingId = `result-${index}-summary-heading`
-
   return (
     <article
       aria-labelledby={resultHeadingId}
-      className="flex flex-col gap-4"
+      className={`flex flex-col gap-4${index > 0 ? ' border-t border-default pt-8' : ''}`}
       id={getScenarioAnchor(group.scenarioId, group.capability?.id).id}
     >
-      <header className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+      <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1">
           {showCapability && group.capability ? (
             <p className="text-body-small text-muted m-0">{group.capability.name}</p>
           ) : null}
-          <h2 className="text-title-small m-0" id={resultHeadingId}>
+          <h2 className="text-title-medium m-0" id={resultHeadingId}>
             {group.scenarioId}
           </h2>
         </div>
-        <div className="flex flex-col sm:flex-row gap-3">
-          <FormControl>
-            <FormControl.Label>Model</FormControl.Label>
-            <Select
-              value={selectedModel}
-              onChange={event => {
-                const nextModel = event.currentTarget.value
-                const resultsForNextModel = group.results.filter(result => {
-                  return getModelValue(result) === nextModel
-                })
-                const nextTreatment = resultsForNextModel.some(result => {
-                  return result.treatment === selectedTreatment
-                })
-                  ? selectedTreatment
-                  : (resultsForNextModel[0] ?? group.results[0]).treatment
-                const nextTrial =
-                  resultsForNextModel.find(result => {
-                    return result.treatment === nextTreatment
-                  }) ?? group.results[0]
+        <div className="flex flex-wrap items-center gap-3">
+          <ScenarioSelector
+            label="Model"
+            options={sortedModelOptions.map(([value, label]) => {
+              return {value, label}
+            })}
+            value={selectedModel}
+            onChange={nextModel => {
+              const resultsForNextModel = group.results.filter(result => {
+                return getModelValue(result) === nextModel
+              })
+              const nextTrial =
+                resultsForNextModel.find(result => {
+                  return result.treatment === selectedResult.treatment && result.runner === selectedResult.runner
+                }) ??
+                resultsForNextModel.find(result => {
+                  return result.treatment === selectedResult.treatment
+                }) ??
+                resultsForNextModel.find(result => {
+                  return result.runner === selectedResult.runner
+                }) ??
+                resultsForNextModel[0] ??
+                selectedResult
 
-                setSelectedModel(nextModel)
-                setSelectedTreatment(nextTreatment)
-                setSelectedTrial(nextTrial.id)
-              }}
-            >
-              {sortedModelOptions.map(([value, label]) => {
-                return (
-                  <Select.Option key={value} value={value}>
-                    {label}
-                  </Select.Option>
-                )
-              })}
-            </Select>
-          </FormControl>
-          <FormControl>
-            <FormControl.Label>Treatment</FormControl.Label>
-            <Select
-              value={selectedTreatment}
-              onChange={event => {
-                const nextTreatment = event.currentTarget.value
-                const nextTrial =
-                  resultsForSelectedModel.find(result => {
-                    return result.treatment === nextTreatment
-                  }) ?? group.results[0]
+              setSelectedTrial(nextTrial.id)
+            }}
+          />
+          <ScenarioSelector
+            label="Treatment"
+            options={treatmentOptions.map(treatment => {
+              return {
+                value: treatment,
+                label: treatment,
+              }
+            })}
+            value={selectedResult.treatment}
+            onChange={nextTreatment => {
+              const nextTrial =
+                resultsForSelectedModel.find(result => {
+                  return result.treatment === nextTreatment && result.runner === selectedResult.runner
+                }) ??
+                resultsForSelectedModel.find(result => {
+                  return result.treatment === nextTreatment
+                }) ??
+                selectedResult
 
-                setSelectedTreatment(nextTreatment)
-                setSelectedTrial(nextTrial.id)
-              }}
-            >
-              {treatmentOptions.map(treatment => {
-                return (
-                  <Select.Option key={treatment} value={treatment}>
-                    {treatment}
-                  </Select.Option>
-                )
-              })}
-            </Select>
-          </FormControl>
+              setSelectedTrial(nextTrial.id)
+            }}
+          />
+          <ScenarioSelector
+            label="Runner"
+            options={runnerOptions.map(([value, label]) => {
+              return {
+                value,
+                label,
+              }
+            })}
+            value={selectedResult.runner}
+            onChange={nextRunner => {
+              const nextTrial =
+                resultsForSelectedTreatment.find(result => {
+                  return result.runner === nextRunner
+                }) ?? selectedResult
+
+              setSelectedTrial(nextTrial.id)
+            }}
+          />
           {trials.length > 1 ? (
             <FormControl>
               <FormControl.Label>Trial</FormControl.Label>
@@ -592,19 +684,11 @@ function ScenarioResults({
         </div>
       </header>
       <div className="flex flex-col gap-4">
-        <section className="flex flex-col gap-3" aria-labelledby={summaryHeadingId}>
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center flex-wrap gap-2">
-              <h3 className="text-title-small m-0" id={summaryHeadingId}>
-                Run summary
-              </h3>
-              <Label aria-label={`Runner: ${getRunnerLabel(selectedResult)}`}>{getRunnerLabel(selectedResult)}</Label>
-            </div>
-            <p className="text-body-medium text-muted m-0">
-              Checks average per-check pass percentages or measurement means. Skipped outcomes and errors are excluded
-              from values and shown separately. Usage includes implementation sessions only.
-            </p>
-          </div>
+        <section aria-label="Run metrics" className="flex flex-col gap-3">
+          <p className="text-body-medium text-muted m-0">
+            Checks average per-check pass percentages or measurement means. Skipped outcomes and errors are excluded
+            from values and shown separately. Usage includes implementation sessions only.
+          </p>
           <dl className="grid grid-cols-2 lg:grid-cols-4 gap-3 m-0">
             <MetricCard title="Checks" value={selectedResult.checkSummary} footnote="Average across checks" />
             <MetricCard
@@ -664,7 +748,7 @@ export function RunResults({run}: {run: PreparedRunDetails}) {
     ).size > 1
 
   return (
-    <div className="flex min-w-0 flex-col gap-16">
+    <div className="flex min-w-0 flex-col gap-8">
       {resultGroups.length === 0 ? <p>No trial results were recorded.</p> : null}
       {resultGroups.map((group, index) => {
         return (

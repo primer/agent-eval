@@ -88,3 +88,30 @@ test('links shared experiment scenarios to distinct capability targets and shows
     [...details.matchAll(/<h2[^>]+id="result-\d+-heading"[^>]*>([^<]+)<\/h2>/g)].map(([, heading]) => heading),
   ).toEqual(['scenario-a', 'scenario-a'])
 })
+
+test('separates scenario results without adding a divider before the first', async () => {
+  const results = [
+    createResult({id: 'first', scenarioId: 'scenario-a'}),
+    createResult({id: 'second', scenarioId: 'scenario-b'}),
+  ]
+  const run = await createExperimentRunDetails('2026-09-10', createRun(results).output)
+  const html = renderToStaticMarkup(
+    <RunDetailsPage
+      resource={{
+        id: 'noop',
+        name: 'Example experiment',
+        collectionLabel: 'Experiments',
+        collectionHref: '/experiments',
+        href: '/experiments/noop' as Route,
+      }}
+      run={run}
+    />,
+  )
+  const articles = [...html.matchAll(/<article\b[^>]*>/g)].map(([article]) => {
+    return article
+  })
+
+  expect(articles).toHaveLength(2)
+  expect(articles[0]).not.toMatch(/\bborder-t\b/)
+  expect(articles[1]).toMatch(/\bborder-t\b/)
+})

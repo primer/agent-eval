@@ -46,6 +46,14 @@ body {
 
 [data-component='BaseStyles'] {
   min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+[data-component='BaseStyles'] > main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
 }
 
 .PageLayout {

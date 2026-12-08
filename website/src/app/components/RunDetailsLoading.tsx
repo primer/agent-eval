@@ -1,6 +1,8 @@
 'use client'
 
+import {ImageIcon} from '@primer/octicons-react'
 import {SkeletonBox, Spinner} from '@primer/react'
+import {Blankslate} from '@primer/react/experimental'
 import type {ReactNode} from 'react'
 import type {RunDetails} from '../../run-details'
 
@@ -28,11 +30,23 @@ function MediaLoading({label}: {label: string}) {
   )
 }
 
+function NoWalkthrough() {
+  return (
+    <Blankslate border>
+      <Blankslate.Visual>
+        <ImageIcon size="medium" />
+      </Blankslate.Visual>
+      <Blankslate.Heading as="h3">No UI walkthrough</Blankslate.Heading>
+      <Blankslate.Description>No UI walkthrough was recorded for this scenario.</Blankslate.Description>
+    </Blankslate>
+  )
+}
+
 function RunDetailsLoading({tab, result}: {tab: ResultTab; result: RunResult}) {
   if (tab === 'walkthrough') {
     const preview = result.walkthroughPreview
     if (preview.count === 0) {
-      return <p>No UI walkthrough was recorded.</p>
+      return <NoWalkthrough />
     }
     if (preview.type === 'Video') {
       return (
@@ -78,5 +92,5 @@ function RunDetailsLoading({tab, result}: {tab: ResultTab; result: RunResult}) {
   )
 }
 
-export {BrowserFrame, MediaLoading, RunDetailsLoading}
+export {BrowserFrame, MediaLoading, NoWalkthrough, RunDetailsLoading}
 export type {ResultTab}

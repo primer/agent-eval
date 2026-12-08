@@ -1,12 +1,11 @@
 'use client'
 
 import {Button, Spinner} from '@primer/react'
-import {Blankslate} from '@primer/react/experimental'
 import {ChevronLeftIcon, ChevronRightIcon} from '@primer/octicons-react'
 import Image from 'next/image'
 import {useLayoutEffect, useRef, useState} from 'react'
 import type {WalkthroughUrls} from '../../run-details'
-import {BrowserFrame, MediaLoading} from './RunDetailsLoading'
+import {BrowserFrame, MediaLoading, NoWalkthrough} from './RunDetailsLoading'
 
 function MediaError({label, retry}: {label: string; retry: () => void}) {
   return (
@@ -151,12 +150,7 @@ function ScreenshotCarousel({
   const [index, setIndex] = useState(0)
   const source = screenshots[index]
   if (!source) {
-    return (
-      <Blankslate border>
-        <Blankslate.Heading as="h3">No UI walkthrough</Blankslate.Heading>
-        <Blankslate.Description>No UI walkthrough was recorded for this scenario.</Blankslate.Description>
-      </Blankslate>
-    )
+    return <NoWalkthrough />
   }
 
   return (
@@ -232,7 +226,7 @@ function UiWalkthrough({
       />
     )
   }
-  return <p>No UI walkthrough was recorded.</p>
+  return <NoWalkthrough />
 }
 
 export {UiWalkthrough}

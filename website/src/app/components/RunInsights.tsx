@@ -1,6 +1,6 @@
 'use client'
 
-import {Button, SegmentedControl} from '@primer/react'
+import {SegmentedControl} from '@primer/react'
 import {Blankslate} from '@primer/react/experimental'
 import {ChevronDownIcon, ToolsIcon} from '@primer/octicons-react'
 import {useId, useMemo, useState} from 'react'
@@ -236,7 +236,7 @@ function TimeRow({
 }) {
   return (
     <li>
-      <Button
+      <button
         aria-label={`Highlight ${summary.name} in the activity timeline. ${getSummaryDetail(summary)}.`}
         className={classes.highlightButton}
         onBlur={() => {
@@ -251,8 +251,7 @@ function TimeRow({
         onMouseLeave={() => {
           onHighlight(null)
         }}
-        size="small"
-        variant="invisible"
+        type="button"
       >
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-body-small">
           {grouping === 'tool' ? <code className="break-all">{summary.name}</code> : <span>{summary.name}</span>}
@@ -267,7 +266,7 @@ function TimeRow({
             }}
           />
         </div>
-      </Button>
+      </button>
     </li>
   )
 }
@@ -284,7 +283,7 @@ function ToolTypeLegend({
       {summaries.map(summary => {
         return (
           <li key={summary.name}>
-            <Button
+            <button
               aria-label={`Highlight ${summary.name} tools in the activity timeline`}
               className={classes.legendButton}
               onBlur={() => {
@@ -299,8 +298,7 @@ function ToolTypeLegend({
               onMouseLeave={() => {
                 onHighlight(null)
               }}
-              size="small"
-              variant="invisible"
+              type="button"
             >
               <span
                 aria-hidden="true"
@@ -310,7 +308,7 @@ function ToolTypeLegend({
                 }}
               />
               {summary.name}
-            </Button>
+            </button>
           </li>
         )
       })}

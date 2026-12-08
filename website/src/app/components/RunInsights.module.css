@@ -36,6 +36,24 @@
   rotate: -90deg;
 }
 
+.highlightButton,
+.legendButton {
+  margin: 0;
+  border: 0;
+  border-radius: var(--borderRadius-small);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.highlightButton:focus-visible,
+.legendButton:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--base-size-2);
+}
+
 .highlightButton {
   display: flex;
   width: 100%;
@@ -43,7 +61,6 @@
   align-items: stretch;
   gap: var(--base-size-4);
   padding: 0;
-  text-align: left;
 }
 
 .legendButton {
@@ -51,9 +68,10 @@
   align-items: center;
   gap: var(--base-size-4);
   padding: 0;
-  color: inherit;
-  font: inherit;
-  text-align: left;
+}
+
+.legendButton:hover {
+  color: var(--fgColor-default);
 }
 
 @media (prefers-reduced-motion: reduce) {

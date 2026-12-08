@@ -7,9 +7,10 @@
 Run from your evaluation project's root with `npx agent-eval`. Names are
 configuration filenames without extensions for benchmarks/experiments and
 folder names for scenarios, not display names or paths to `.ts` files.
-Use a fresh output directory per run. Evaluation runs require Docker and
-`COPILOT_GITHUB_TOKEN` or `--token`; planning and merge do not require a token.
-Image commands require Docker but not a Copilot token.
+Use a fresh output directory per run. Evaluation runs use Docker by default;
+`--sandbox copilot-local` has separate Linux prerequisites. All evaluation
+runs require `COPILOT_GITHUB_TOKEN` or `--token`; planning and merge do not
+require a token. Image commands require Docker but not a Copilot token.
 
 ## Commands
 
@@ -73,6 +74,8 @@ Docker or a Copilot token.
 | `--check <name>`                  | Scenario run only; selects one configured check      |
 | `--copilot-concurrency <n>`, `-c` | Run and plan run; `1`                                |
 | `--container-concurrency <n>`     | Run and plan run; `5`                                |
+| `--attempt-concurrency <n>`       | Run and plan run; `5`                                |
+| `--sandbox <backend>`             | Run and plan run; `docker`                           |
 | `--docker-image <image>`          | Run and plan run; package default Node image         |
 | `--token <token>`                 | Run and plan run; prefer `COPILOT_GITHUB_TOKEN`      |
 | `--log-level <level>`             | Root option; `info`                                  |
@@ -102,6 +105,10 @@ when running the command from your evaluation project's root:
 ```sh
 AGENT_EVAL_FEATURE_FLAGS=ui-command npx agent-eval ui
 ```
+
+Use `--sandbox copilot-local` to run a restricted Linux SDK trial without
+creating a Docker container. See [Copilot local sandbox](sandbox.md#copilot-local)
+for its prerequisites and supported scenario profile.
 
 Open `http://127.0.0.1:3000`. The UI lists local benchmarks and loads their
 configurations at request time. Only use trusted configurations.

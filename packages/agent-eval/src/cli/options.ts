@@ -1,6 +1,7 @@
 import path from 'node:path'
 import {CopilotRunnerSchema} from '../copilot-runner'
 import {DEFAULT_DOCKER_IMAGE} from '../sandbox'
+import {SandboxBackendSchema} from '../sandbox/copilot-local'
 import type {Shard} from '../shard'
 
 const benchmarksOption = {
@@ -21,6 +22,26 @@ const containerConcurrencyOption = {
   description: 'The maximum number of trial containers to run in parallel',
   default: '5',
 } as const
+
+const attemptConcurrencyOption = {
+  type: 'string',
+  description: 'The maximum number of trial attempts to run in parallel',
+  default: '5',
+} as const
+
+const sandboxOption = {
+  type: 'enum',
+  options: SandboxBackendSchema.options,
+  description: 'The trial sandbox backend to use',
+  default: 'docker',
+} as const
+
+function getSandboxRoot(sandbox: string): string | undefined {
+  if (sandbox !== 'copilot-local') {
+    return undefined
+  }
+  return process.env.AGENT_EVAL_COPILOT_SANDBOX_ROOT
+}
 
 function getConcurrencyValue(input: string, option: string): number {
   const value = Number(input)
@@ -113,6 +134,9 @@ export {
   benchmarksOption,
   copilotConcurrencyOption,
   containerConcurrencyOption,
+  attemptConcurrencyOption,
+  sandboxOption,
+  getSandboxRoot,
   getConcurrencyValue,
   dockerImageOption,
   githubCopilotTokenOption,

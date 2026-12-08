@@ -42,6 +42,8 @@ type RunTrialOptions = {
   artifactsDirectory: string
   copilotQueue: Queue
   copilotToken: string
+  captureWalkthrough?: boolean
+  sandboxed?: boolean
   host?: Host
   sandbox: Sandbox
   trial: Trial
@@ -78,6 +80,8 @@ async function runTrial({
   artifactsDirectory,
   copilotQueue,
   copilotToken,
+  captureWalkthrough = true,
+  sandboxed = false,
   host = DefaultHost,
   sandbox,
   trial,
@@ -93,6 +97,7 @@ async function runTrial({
     copilotQueue,
     copilotToken,
     sandbox,
+    sandboxed,
     trial,
   })
 
@@ -108,12 +113,14 @@ async function runTrial({
     trial,
   })
 
-  const {walkthrough} = await captureStage.run({
-    copilotQueue,
-    copilotToken,
-    sandbox,
-    trial,
-  })
+  const {walkthrough} = captureWalkthrough
+    ? await captureStage.run({
+        copilotQueue,
+        copilotToken,
+        sandbox,
+        trial,
+      })
+    : {walkthrough: {type: 'Unavailable' as const}}
 
   const {artifacts} = await saveStage.run({
     artifactsDirectory,
@@ -170,18 +177,20 @@ type RunStageOptions = {
   copilotQueue: Queue
   copilotToken: string
   sandbox: Sandbox
+  sandboxed: boolean
   trial: Trial
 }
 
 const taskStage = {
   name: 'Task',
-  async run({copilotQueue, copilotToken, sandbox, trial}: RunStageOptions) {
+  async run({copilotQueue, copilotToken, sandbox, sandboxed, trial}: RunStageOptions) {
     info('[%s] Running agent', trial.id)
 
     const messages = await copilotQueue.add(async () => {
       if (trial.runner === 'copilot-sdk') {
         return runCopilotSdk({
           sandbox,
+          sandboxed,
           prompt: trial.scenario.prompt,
           model: trial.model,
           copilotToken,

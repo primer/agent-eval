@@ -5,6 +5,7 @@ import {parseMessage} from '../copilot-cli'
 import {normalizeCopilotMessage} from '../copilot-sdk'
 import {COPILOT_DIR} from './constants'
 import {parseCopilotSdkRunnerConfig, runCopilotSdkSession} from './copilot-sdk-runner'
+import {CopilotSandboxPolicyError} from './copilot-sandbox-error'
 
 type FakeSdk = {
   clientOptions: Array<CopilotClientOptions>
@@ -15,6 +16,8 @@ type FakeSdk = {
   }>
   events: Array<object>
   sendError: Error | null
+  hostSupported: boolean
+  sandboxDisabled: boolean
   disconnected: boolean
   stopped: boolean
 }
@@ -44,11 +47,34 @@ vi.mock('@microsoft/copilot-sdk', async importOriginal => {
       return undefined
     }
 
+    rpc = {
+      sandbox: {
+        async getHostSupport() {
+          const {hostSupported} = getFakeSdk()
+          return {
+            supported: hostSupported,
+            reason: hostSupported ? undefined : 'unsupported',
+          }
+        },
+      },
+    }
+
     async createSession(config: CreateSessionOptions) {
       const fake = getFakeSdk()
       fake.sessionConfigs.push(config)
       return {
         sessionId: 'session',
+        rpc: {
+          sandbox: {
+            async getState() {
+              const {sandboxDisabled} = getFakeSdk()
+              return {
+                config: {enabled: !sandboxDisabled, allowBypass: sandboxDisabled},
+                disabledForSession: sandboxDisabled,
+              }
+            },
+          },
+        },
         on(callback: (event: object) => void) {
           for (const event of fake.events) {
             callback(event)
@@ -82,13 +108,25 @@ vi.mock('@microsoft/copilot-sdk', async importOriginal => {
   }
 })
 
-function setupFakeSdk({events = [], sendError = null}: {events?: Array<object>; sendError?: Error | null}): FakeSdk {
+function setupFakeSdk({
+  events = [],
+  sendError = null,
+  hostSupported = true,
+  sandboxDisabled = false,
+}: {
+  events?: Array<object>
+  sendError?: Error | null
+  hostSupported?: boolean
+  sandboxDisabled?: boolean
+}): FakeSdk {
   const fake: FakeSdk = {
     clientOptions: [],
     sessionConfigs: [],
     prompts: [],
     events,
     sendError,
+    hostSupported,
+    sandboxDisabled,
     disconnected: false,
     stopped: false,
   }
@@ -251,6 +289,7 @@ test('runCopilotSdkSession stops the client and writes no result when the sessio
   const fake = setupFakeSdk({
     sendError: error,
   })
+
   const lines: Array<string> = []
 
   await expect(
@@ -272,4 +311,74 @@ test('runCopilotSdkSession stops the client and writes no result when the sessio
 
   expect(fake.stopped).toBe(true)
   expect(lines).toEqual([])
+})
+
+test('runCopilotSdkSession rejects unsupported hosts before creating a sandboxed session', async () => {
+  const fake = setupFakeSdk({hostSupported: false})
+
+  await expect(
+    runCopilotSdkSession({
+      config: parseCopilotSdkRunnerConfig({
+        copilotHome: COPILOT_DIR,
+        model: 'gpt-5.5',
+        prompt: 'Build a page',
+        sandboxed: true,
+        timeoutMs: 1000,
+      }),
+      cwd: '/workspace',
+      gitHubToken: 'test-token',
+      writeLine() {},
+    }),
+  ).rejects.toBeInstanceOf(CopilotSandboxPolicyError)
+
+  expect(fake.sessionConfigs).toEqual([])
+  expect(fake.stopped).toBe(true)
+})
+
+test('runCopilotSdkSession rejects a Copilot policy disabled for the session', async () => {
+  const fake = setupFakeSdk({sandboxDisabled: true})
+
+  await expect(
+    runCopilotSdkSession({
+      config: parseCopilotSdkRunnerConfig({
+        copilotHome: COPILOT_DIR,
+        model: 'gpt-5.5',
+        prompt: 'Build a page',
+        sandboxed: true,
+        timeoutMs: 1000,
+      }),
+      cwd: '/workspace',
+      gitHubToken: 'test-token',
+      writeLine() {},
+    }),
+  ).rejects.toBeInstanceOf(CopilotSandboxPolicyError)
+
+  expect(fake.stopped).toBe(true)
+})
+
+test('runCopilotSdkSession restricts local sessions to the explicit tool allowlist', async () => {
+  const fake = setupFakeSdk({})
+
+  await runCopilotSdkSession({
+    config: parseCopilotSdkRunnerConfig({
+      copilotHome: COPILOT_DIR,
+      model: 'gpt-5.5',
+      prompt: 'Build a page',
+      sandboxed: true,
+      timeoutMs: 1000,
+    }),
+    cwd: '/workspace',
+    gitHubToken: 'test-token',
+    writeLine() {},
+  })
+
+  expect(fake.sessionConfigs[0]?.tools?.availableTools).toEqual([
+    'apply_patch',
+    'bash',
+    'create',
+    'edit',
+    'glob',
+    'grep',
+    'view',
+  ])
 })

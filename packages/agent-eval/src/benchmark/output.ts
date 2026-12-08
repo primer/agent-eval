@@ -17,6 +17,7 @@ import type {Benchmark} from './benchmark'
 import {ModelVariantSchema} from '../model'
 import {DefaultHost, type Host} from '../host'
 import {resolveTrialArtifactsPath} from '../result-path'
+import {SandboxBackendSchema} from '../sandbox/copilot-local'
 
 const BenchmarkTrialOutputSchema = z.object({
   agent: TrialAgentSchema,
@@ -71,6 +72,7 @@ type TreatmentOutput = z.infer<typeof TreatmentOutputSchema>
 
 const BenchmarkOutputFileSchema = z.object({
   id: z.string(),
+  sandbox: z._default(SandboxBackendSchema, 'docker'),
   capabilities: z.record(z.string(), CapabilityOutputSchema).check(ctx => {
     for (const [key, capability] of Object.entries(ctx.value)) {
       if (capability.id !== key) {
@@ -116,6 +118,7 @@ const BenchmarkOutputFilesSchema = z
   .array(BenchmarkOutputFileSchema)
   .check(z.minLength(1, 'Cannot merge benchmark output files: no outputs provided'), ctx => {
     const id = ctx.value[0]?.id
+    const sandbox = ctx.value[0]?.sandbox
     const trialIds = new Set<string>()
     const capabilities = new Map<string, CapabilityOutput>()
     const scenarios = new Map<string, ScenarioOutput>()
@@ -128,6 +131,14 @@ const BenchmarkOutputFilesSchema = z
           message: `Cannot merge benchmark output files: mismatched benchmark IDs (${id} !== ${output.id})`,
           path: [index, 'id'],
           input: output.id,
+        })
+      }
+      if (output.sandbox !== sandbox) {
+        ctx.issues.push({
+          code: 'custom',
+          message: `Cannot merge benchmark output files: mismatched sandbox backends (${sandbox} !== ${output.sandbox})`,
+          path: [index, 'sandbox'],
+          input: output.sandbox,
         })
       }
 
@@ -183,6 +194,7 @@ const BenchmarkOutputFilesSchema = z
 
 type BenchmarkOutput = {
   id: string
+  sandbox?: z.infer<typeof SandboxBackendSchema>
   capabilities: Map<string, CapabilityOutput>
   scenarios: Map<string, ScenarioOutput>
   treatments: Map<string, TreatmentOutput>
@@ -207,6 +219,7 @@ type CreateBenchmarkOutputOptions = {
 function createBenchmarkOutput({benchmark, runPlanResult}: CreateBenchmarkOutputOptions): BenchmarkOutput {
   const result: BenchmarkOutput = {
     id: benchmark.id,
+    sandbox: runPlanResult.sandbox ?? 'docker',
     capabilities: new Map(),
     scenarios: new Map(),
     treatments: new Map(),
@@ -306,6 +319,7 @@ async function mergeBenchmarkOutputFiles({
 
   const output: BenchmarkOutput = {
     id,
+    sandbox: files[0].sandbox,
     capabilities,
     scenarios,
     treatments,
@@ -349,6 +363,7 @@ async function writeBenchmarkOutput({host = DefaultHost, output, outputPath}: Wr
 
   const benchmarkFile: BenchmarkOutputFile = {
     id: output.id,
+    sandbox: output.sandbox ?? 'docker',
     capabilities: Object.fromEntries(output.capabilities),
     scenarios: Object.fromEntries(output.scenarios),
     treatments: Object.fromEntries(output.treatments),

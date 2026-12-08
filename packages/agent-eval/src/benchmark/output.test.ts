@@ -135,6 +135,7 @@ test.each([null, 'unknown'])('rejects an invalid benchmark output runner: %s', r
 function createOutputFile(trials: Record<string, string> = {}) {
   return {
     id: 'example',
+    sandbox: 'docker' as const,
     capabilities: {
       components: {
         id: 'components',
@@ -160,6 +161,24 @@ function createOutputFile(trials: Record<string, string> = {}) {
     trials,
   }
 }
+
+test('defaults legacy benchmark manifests to the Docker sandbox', () => {
+  const legacy: Record<string, unknown> = createOutputFile()
+  delete legacy.sandbox
+  expect(BenchmarkOutputFileSchema.parse(legacy).sandbox).toBe('docker')
+})
+
+test('rejects benchmark shard files with different sandbox backends', async () => {
+  const second = {...createOutputFile(), sandbox: 'copilot-local' as const}
+
+  await expect(
+    mergeBenchmarkOutputFiles({
+      host: VirtualHost.create(),
+      outputs: [createOutputFile(), second],
+      outputDirectory: '/results',
+    }),
+  ).rejects.toThrow('mismatched sandbox backends')
+})
 
 test('rejects an empty benchmark output collection through the schema', async () => {
   await expect(

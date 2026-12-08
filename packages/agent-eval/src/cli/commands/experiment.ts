@@ -17,6 +17,9 @@ import {
   benchmarksOption,
   copilotConcurrencyOption,
   containerConcurrencyOption,
+  attemptConcurrencyOption,
+  sandboxOption,
+  getSandboxRoot,
   experimentsOption,
   getConcurrencyValue,
   getCopilotToken,
@@ -144,6 +147,8 @@ const experimentCommand = defineCommand({
             experiments: experimentsOption,
             'copilot-concurrency': copilotConcurrencyOption,
             'container-concurrency': containerConcurrencyOption,
+            'attempt-concurrency': attemptConcurrencyOption,
+            sandbox: sandboxOption,
             'output-dir': outputDirectoryOption,
             'plan-path': {
               type: 'string',
@@ -160,12 +165,14 @@ const experimentCommand = defineCommand({
             const experimentsDirectory = path.resolve(args.experiments)
             const copilotConcurrency = getConcurrencyValue(args['copilot-concurrency'], 'copilot-concurrency')
             const containerConcurrency = getConcurrencyValue(args['container-concurrency'], 'container-concurrency')
+            const attemptConcurrency = getConcurrencyValue(args['attempt-concurrency'], 'attempt-concurrency')
             const scenariosDirectory = path.resolve(args.scenarios)
             const resultsDirectory = path.resolve(args['output-dir'])
             const artifactsDirectory = path.join(resultsDirectory, 'artifacts')
             const shard = args.shard ? parseShard(args.shard) : undefined
             const outputPath = getOutputPath(resultsDirectory, shard)
             const copilotToken = getCopilotToken(args.token)
+            const sandboxRoot = getSandboxRoot(args.sandbox)
             const planPath = path.resolve(args['plan-path'])
 
             debug({
@@ -174,6 +181,7 @@ const experimentCommand = defineCommand({
               experimentsDirectory,
               copilotConcurrency,
               containerConcurrency,
+              attemptConcurrency,
               outputPath,
               resultsDirectory,
               scenariosDirectory,
@@ -206,7 +214,10 @@ const experimentCommand = defineCommand({
               artifactsDirectory,
               copilotConcurrency,
               containerConcurrency,
+              attemptConcurrency,
               copilotToken,
+              sandbox: args.sandbox,
+              sandboxRoot,
               plan,
             })
             const output = createExperimentOutput({experiment: manifest.experiment, runPlanResult})
@@ -226,6 +237,8 @@ const experimentCommand = defineCommand({
         experiments: experimentsOption,
         'copilot-concurrency': copilotConcurrencyOption,
         'container-concurrency': containerConcurrencyOption,
+        'attempt-concurrency': attemptConcurrencyOption,
+        sandbox: sandboxOption,
         name: {
           type: 'positional',
           description: 'The name of the experiment to run',
@@ -242,11 +255,13 @@ const experimentCommand = defineCommand({
         const experimentsDirectory = path.resolve(args.experiments)
         const copilotConcurrency = getConcurrencyValue(args['copilot-concurrency'], 'copilot-concurrency')
         const containerConcurrency = getConcurrencyValue(args['container-concurrency'], 'container-concurrency')
+        const attemptConcurrency = getConcurrencyValue(args['attempt-concurrency'], 'attempt-concurrency')
         const scenariosDirectory = path.resolve(args.scenarios)
         const resultsDirectory = path.resolve(args['output-dir'])
         const artifactsDirectory = path.join(resultsDirectory, 'artifacts')
         const outputPath = getOutputPath(resultsDirectory)
         const copilotToken = getCopilotToken(args.token)
+        const sandboxRoot = getSandboxRoot(args.sandbox)
 
         debug({
           artifactsDirectory,
@@ -254,6 +269,7 @@ const experimentCommand = defineCommand({
           experimentsDirectory,
           copilotConcurrency,
           containerConcurrency,
+          attemptConcurrency,
           outputPath,
           resultsDirectory,
           scenariosDirectory,
@@ -270,7 +286,10 @@ const experimentCommand = defineCommand({
           artifactsDirectory,
           copilotConcurrency,
           containerConcurrency,
+          attemptConcurrency,
           copilotToken,
+          sandbox: args.sandbox,
+          sandboxRoot,
           plan,
         })
         const output = createExperimentOutput({experiment, runPlanResult})

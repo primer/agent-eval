@@ -1,10 +1,12 @@
 import {approveAll, CopilotClient, type CreateSessionOptions, RuntimeConnection} from '@microsoft/copilot-sdk'
 import * as z from 'zod/mini'
+import {CopilotSandboxPolicyError} from './copilot-sandbox-error'
 
 /**
  * Path to the Copilot CLI installed in the tools image.
  */
 const COPILOT_CLI_PATH = '/opt/agent-eval/copilot/bin/copilot'
+const LOCAL_SANDBOX_TOOL_ALLOWLIST = ['apply_patch', 'bash', 'create', 'edit', 'glob', 'grep', 'view']
 
 const CopilotSdkRunnerConfigSchema = z.strictObject({
   copilotHome: z.string(),
@@ -12,6 +14,7 @@ const CopilotSdkRunnerConfigSchema = z.strictObject({
   prompt: z.string(),
   reasoningEffort: z.optional(z.string()),
   fusionTier: z.optional(z.enum(['standard', 'high', 'max'])),
+  sandboxed: z.optional(z.boolean()),
   timeoutMs: z.number().check(z.positive()),
 })
 
@@ -78,10 +81,45 @@ async function runCopilotSdkSession({
 
   try {
     await client.start()
+    if (config.sandboxed) {
+      const {supported, reason} = await client.rpc.sandbox.getHostSupport()
+      if (!supported) {
+        throw new CopilotSandboxPolicyError(
+          `The Copilot runtime cannot sandbox commands on this host: ${reason ?? 'unknown reason'}`,
+        )
+      }
+    }
     const sessionConfig: CreateSessionOptions = {
       model: config.model,
+      ...(config.sandboxed ? {tools: {availableTools: LOCAL_SANDBOX_TOOL_ALLOWLIST}} : {}),
       permissions: {
         onRequest: approveAll,
+        ...(config.sandboxed
+          ? {
+              sandbox: {
+                enabled: true,
+                allowBypass: false,
+                allowDevToolAccess: false,
+                allowTempStorage: false,
+                sandboxMcpServers: true,
+                sandboxLspServers: true,
+                sandboxExtensions: true,
+                userPolicy: {
+                  network: {
+                    allowOutbound: false,
+                    allowLocalNetwork: false,
+                  },
+                },
+                credentials: {
+                  envVars: {
+                    COPILOT_GITHUB_TOKEN: {
+                      injectHosts: ['api.github.com', 'github.com', 'copilot-proxy.githubusercontent.com'],
+                    },
+                  },
+                },
+              },
+            }
+          : {}),
       },
     }
     if (config.reasoningEffort !== undefined) {
@@ -99,6 +137,19 @@ async function runCopilotSdkSession({
 
     const session = await client.createSession(sessionConfig)
     sessionId = session.sessionId
+    if (config.sandboxed) {
+      const {config: sandboxConfig, disabledForSession} = await session.rpc.sandbox.getState()
+      if (
+        disabledForSession ||
+        sandboxConfig === null ||
+        typeof sandboxConfig !== 'object' ||
+        Array.isArray(sandboxConfig) ||
+        sandboxConfig.enabled !== true ||
+        sandboxConfig.allowBypass !== false
+      ) {
+        throw new CopilotSandboxPolicyError('The Copilot runtime did not enable the requested no-bypass sandbox')
+      }
+    }
     session.on(event => {
       if (event.type === 'assistant.usage') {
         totalApiDurationMs += event.data.duration ?? 0

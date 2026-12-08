@@ -81,6 +81,38 @@ Run the enclosing scenario, benchmark, or experiment. Inspect command errors
 and saved artifacts to confirm setup produced the intended environment.
 Resource-specific verification is covered in [treatments](treatments.md).
 
+## Copilot local sandbox
+
+Experiment and benchmark `run` and `plan run` commands accept
+`--sandbox copilot-local`. Docker remains the default. This backend requires a
+Linux host with Bubblewrap (`bwrap`) and a prepared root filesystem selected by
+`AGENT_EVAL_COPILOT_SANDBOX_ROOT`. The root filesystem must contain executable
+files at `/usr/local/bin/node` and `/opt/agent-eval/copilot/bin/copilot`, plus
+a readable `/opt/agent-eval/sdk-runner/run.cjs`; use the Copilot CLI version
+pinned by the agent-eval tools image (currently `1.0.117`).
+
+The backend currently accepts only `copilot-sdk` trials using the default
+scenario image and no setup hooks, checks, or judges. The walkthrough is
+recorded as unavailable. The entire selected plan is checked before trials
+start; unsupported plans and an unavailable sandbox environment fail closed.
+Use `--attempt-concurrency <n>` to limit concurrent local attempts. Docker
+continues to use `--container-concurrency`.
+
+This is not equivalent to Docker isolation. Copilot documents its local tool
+policy as best-effort, and the local sandbox does not impose host disk quotas or
+provide a disposable worker lifecycle. agent-eval does not provision, verify,
+or destroy the worker; an external scheduler must provide a dedicated,
+disposable Linux worker and retire it after the run. Use reviewed fixtures;
+do not treat this backend as protection for a shared host, untrusted scenario
+code, network access, or credentials.
+
+For example:
+
+```sh
+AGENT_EVAL_COPILOT_SANDBOX_ROOT=/opt/agent-eval/rootfs \
+  npx agent-eval experiment run comparison --sandbox copilot-local --attempt-concurrency 2
+```
+
 ## Pitfalls
 
 Commands use executable/argument arrays, not implicit shell evaluation.

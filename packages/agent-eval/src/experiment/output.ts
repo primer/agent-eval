@@ -6,6 +6,7 @@ import {CapabilityOutputSchema, type CapabilityOutput} from '../benchmark/output
 import {DefaultHost, type Host} from '../host'
 import {ModelVariantSchema} from '../model'
 import type {RunPlanResult} from '../plan'
+import {SandboxBackendSchema} from '../sandbox/copilot-local'
 import {resolveTrialArtifactsPath} from '../result-path'
 import {ScenarioSchema} from '../scenario/scenario'
 import {TreatmentSchema} from '../treatment'
@@ -55,6 +56,7 @@ type TreatmentOutput = z.infer<typeof TreatmentOutputSchema>
 
 const ExperimentOutputFileSchema = z.object({
   id: z.string(),
+  sandbox: z._default(SandboxBackendSchema, 'docker'),
   capabilities: z._default(
     z.record(z.string(), CapabilityOutputSchema).check(ctx => {
       for (const [key, capability] of Object.entries(ctx.value)) {
@@ -103,6 +105,7 @@ const ExperimentOutputFilesSchema = z
   .array(ExperimentOutputFileSchema)
   .check(z.minLength(1, 'Cannot merge experiment output files: no outputs provided'), ctx => {
     const id = ctx.value[0]?.id
+    const sandbox = ctx.value[0]?.sandbox
     const trialIds = new Set<string>()
     const capabilities = new Map<string, CapabilityOutput>()
     const scenarios = new Map<string, ScenarioOutput>()
@@ -115,6 +118,14 @@ const ExperimentOutputFilesSchema = z
           message: `Cannot merge experiment output files: mismatched experiment IDs (${id} !== ${output.id})`,
           path: [index, 'id'],
           input: output.id,
+        })
+      }
+      if (output.sandbox !== sandbox) {
+        ctx.issues.push({
+          code: 'custom',
+          message: `Cannot merge experiment output files: mismatched sandbox backends (${sandbox} !== ${output.sandbox})`,
+          path: [index, 'sandbox'],
+          input: output.sandbox,
         })
       }
 
@@ -170,6 +181,7 @@ const ExperimentOutputFilesSchema = z
 
 type ExperimentOutput = {
   id: string
+  sandbox?: z.infer<typeof SandboxBackendSchema>
   capabilities: Map<string, CapabilityOutput>
   scenarios: Map<string, ScenarioOutput>
   treatments: Map<string, TreatmentOutput>
@@ -201,6 +213,7 @@ type CreateExperimentOutputOptions = {
 function createExperimentOutput({experiment, runPlanResult}: CreateExperimentOutputOptions): ExperimentOutput {
   const result: ExperimentOutput = {
     id: experiment.id,
+    sandbox: runPlanResult.sandbox ?? 'docker',
     capabilities: new Map(),
     scenarios: new Map(),
     treatments: new Map(),
@@ -292,7 +305,7 @@ async function mergeExperimentOutputFiles({
     }
   }
 
-  return {id, capabilities, scenarios, treatments, trials}
+  return {id, sandbox: files[0].sandbox, capabilities, scenarios, treatments, trials}
 }
 
 type WriteExperimentOutputOptions = {
@@ -316,6 +329,7 @@ async function writeExperimentOutput({host = DefaultHost, output, outputPath}: W
 
   const experimentFile: ExperimentOutputFile = {
     id: output.id,
+    sandbox: output.sandbox ?? 'docker',
     capabilities: Object.fromEntries(output.capabilities),
     scenarios: Object.fromEntries(output.scenarios),
     treatments: Object.fromEntries(output.treatments),

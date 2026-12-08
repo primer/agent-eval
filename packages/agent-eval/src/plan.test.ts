@@ -2,9 +2,25 @@ import {afterEach, expect, test, vi} from 'vitest'
 import type {CopilotRunner} from './copilot-runner'
 import {VirtualHost} from './host'
 import {runPlan, selectPlanTrials} from './plan'
+import {CopilotSandboxPolicyError} from './sandbox/copilot-sandbox-error'
 import {buildScenarioImage, removeScenarioImage, type Scenario} from './scenario/scenario'
 import {runTrial} from './trial/run'
 import type {Trial} from './trial/trial'
+
+vi.mock('./sandbox/copilot-local', async importOriginal => {
+  const actual = await importOriginal<typeof import('./sandbox/copilot-local')>()
+  return {
+    ...actual,
+    CopilotLocalSandbox: {
+      validateEnvironment: vi.fn(async () => {}),
+      create: vi.fn(async () => {
+        return {
+          [Symbol.asyncDispose]: async () => {},
+        }
+      }),
+    },
+  }
+})
 
 vi.mock('./scenario/scenario', () => {
   return {
@@ -123,6 +139,49 @@ test('selectPlanTrials rejects a runner absent from the full plan, even when the
   )
 })
 
+test('runPlan rejects unsupported local-sandbox trials before attempting Docker setup', async () => {
+  const trial = {
+    id: 'unsupported-trial',
+    runner: 'copilot-cli',
+    treatment: {},
+    scenario: {
+      id: 'scenario',
+      image: {type: 'Default'},
+      checks: [],
+      judges: [],
+    },
+  } as unknown as Trial
+
+  await expect(
+    runPlan({
+      artifactsDirectory: '/artifacts',
+      copilotConcurrency: 1,
+      containerConcurrency: 1,
+      copilotToken: 'token',
+      host: VirtualHost.create(),
+      sandbox: 'copilot-local',
+      sandboxRoot: '/',
+      plan: {trials: [trial]},
+    }),
+  ).rejects.toThrow('trial "unsupported-trial" must use runner "copilot-sdk"')
+
+  expect(buildScenarioImage).not.toHaveBeenCalled()
+})
+
+test('runPlan permits empty local-sandbox shards without a configured root filesystem', async () => {
+  await expect(
+    runPlan({
+      artifactsDirectory: '/artifacts',
+      copilotConcurrency: 1,
+      containerConcurrency: 1,
+      copilotToken: 'token',
+      host: VirtualHost.create(),
+      sandbox: 'copilot-local',
+      plan: {trials: []},
+    }),
+  ).resolves.toMatchObject({results: [], sandbox: 'copilot-local'})
+})
+
 function createScenarioTrial(id: string, scenarioId: string, directory = 'test'): Trial {
   return {
     id,
@@ -130,6 +189,21 @@ function createScenarioTrial(id: string, scenarioId: string, directory = 'test')
       id: scenarioId,
       directory,
     },
+  } as unknown as Trial
+}
+
+function createCopilotLocalTrial(id: string): Trial {
+  return {
+    id,
+    runner: 'copilot-sdk',
+    scenario: {
+      id: 'scenario',
+      directory: '/fixture',
+      image: {type: 'Default'},
+      checks: [],
+      judges: [],
+    },
+    treatment: {},
   } as unknown as Trial
 }
 
@@ -145,6 +219,60 @@ async function runTestPlan(trials: Array<Trial>) {
     },
   })
 }
+
+test('runPlan drains active local attempts and stops queued attempts after a policy failure', async () => {
+  const policyFailure = new CopilotSandboxPolicyError('sandbox disabled')
+  const secondTrialStarted = Promise.withResolvers<void>()
+  const releaseSecondTrial = Promise.withResolvers<void>()
+  let runPlanSettled = false
+  vi.mocked(runTrial).mockImplementation(async ({trial}) => {
+    if (trial.id === 'policy-failure') {
+      throw policyFailure
+    }
+    if (trial.id === 'active') {
+      secondTrialStarted.resolve()
+      await releaseSecondTrial.promise
+    }
+    return {} as Awaited<ReturnType<typeof runTrial>>
+  })
+
+  const operation = runPlan({
+    artifactsDirectory: '/artifacts',
+    copilotConcurrency: 2,
+    containerConcurrency: 2,
+    attemptConcurrency: 2,
+    copilotToken: 'token',
+    host: VirtualHost.create(),
+    sandbox: 'copilot-local',
+    sandboxRoot: '/rootfs',
+    plan: {
+      trials: [
+        createCopilotLocalTrial('policy-failure'),
+        createCopilotLocalTrial('active'),
+        createCopilotLocalTrial('queued'),
+      ],
+    },
+  })
+  const settled = operation.then(
+    () => {
+      runPlanSettled = true
+    },
+    () => {
+      runPlanSettled = true
+    },
+  )
+
+  try {
+    await secondTrialStarted.promise
+    expect(runPlanSettled).toBe(false)
+  } finally {
+    releaseSecondTrial.resolve()
+  }
+
+  await expect(operation).rejects.toBe(policyFailure)
+  await settled
+  expect(vi.mocked(runTrial).mock.calls.map(([options]) => options.trial.id)).toEqual(['policy-failure', 'active'])
+})
 
 test('runPlan removes scenario images after the last trial for each scenario', async () => {
   const events: Array<string> = []

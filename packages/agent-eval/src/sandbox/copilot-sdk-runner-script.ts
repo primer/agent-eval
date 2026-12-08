@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises'
+import {CopilotSandboxPolicyError, COPILOT_SANDBOX_POLICY_ERROR_PREFIX} from './copilot-sandbox-error'
 import {parseCopilotSdkRunnerConfig, runCopilotSdkSession} from './copilot-sdk-runner'
 
 async function main() {
@@ -19,6 +20,10 @@ async function main() {
 }
 
 main().catch((error: unknown) => {
+  if (error instanceof CopilotSandboxPolicyError) {
+    console.error(`${COPILOT_SANDBOX_POLICY_ERROR_PREFIX}${error.message}`)
+    process.exit(1)
+  }
   console.error(error instanceof Error ? (error.stack ?? error.message) : String(error))
   process.exit(1)
 })

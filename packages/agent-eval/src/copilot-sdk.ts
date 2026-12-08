@@ -68,26 +68,30 @@ function normalizeCopilotMessage(message: Record<string, unknown>): Record<strin
 
 async function runCopilotSdk({
   sandbox,
+  sandboxed = false,
   prompt,
   model,
   copilotToken,
 }: {
   sandbox: Sandbox
+  sandboxed?: boolean
   prompt: string
   model: ModelVariant
   copilotToken: string
 }): Promise<Array<Message>> {
+  const runnerConfigPath = sandboxed ? '/tmp/agent-eval-sdk-runner-config.json' : COPILOT_SDK_RUNNER_CONFIG_PATH
   await sandbox.writeFile(
-    COPILOT_SDK_RUNNER_CONFIG_PATH,
+    runnerConfigPath,
     JSON.stringify({
       copilotHome: COPILOT_DIR,
       model: model.name,
       prompt,
+      ...(sandboxed ? {sandboxed: true} : {}),
       ...(model.name === 'fusion' ? {fusionTier: model.reasoningEffort} : {reasoningEffort: model.reasoningEffort}),
       timeoutMs: 60 * 60 * 1000,
     }),
   )
-  const output = await sandbox.runCommand('node', [COPILOT_SDK_RUNNER_PATH, COPILOT_SDK_RUNNER_CONFIG_PATH], {
+  const output = await sandbox.runCommand('node', [COPILOT_SDK_RUNNER_PATH, runnerConfigPath], {
     user: NODE_USER,
     env: {
       COPILOT_GITHUB_TOKEN: copilotToken,

@@ -112,6 +112,41 @@ test.each([
   ])
 })
 
+test('writes the sandboxed SDK runner configuration under the writable temporary directory', async () => {
+  await using sandbox = await VirtualSandbox.create()
+  const runCommand = vi.spyOn(sandbox, 'runCommand').mockResolvedValue({
+    stdout: '',
+    stderr: '',
+    exitCode: 0,
+  })
+  const writeFile = vi.spyOn(sandbox, 'writeFile')
+
+  await runCopilotSdk({
+    sandbox,
+    sandboxed: true,
+    copilotToken: 'test-token',
+    prompt: 'Build a page',
+    model: {name: 'gpt-5.5', reasoningEffort: 'high'},
+  })
+
+  expect(writeFile).toHaveBeenCalledExactlyOnceWith(
+    '/tmp/agent-eval-sdk-runner-config.json',
+    JSON.stringify({
+      copilotHome: COPILOT_DIR,
+      model: 'gpt-5.5',
+      prompt: 'Build a page',
+      sandboxed: true,
+      reasoningEffort: 'high',
+      timeoutMs: 60 * 60 * 1000,
+    }),
+  )
+  expect(runCommand).toHaveBeenCalledExactlyOnceWith(
+    'node',
+    ['/opt/agent-eval/sdk-runner/run.cjs', '/tmp/agent-eval-sdk-runner-config.json'],
+    expect.objectContaining({user: NODE_USER}),
+  )
+})
+
 test('propagates bundled runner failures', async () => {
   await using sandbox = await VirtualSandbox.create()
   const error = new Error('SDK runner failed')

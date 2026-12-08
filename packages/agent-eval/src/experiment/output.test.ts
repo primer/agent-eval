@@ -124,6 +124,7 @@ test.each([null, 'unknown'])('rejects an invalid experiment output runner: %s', 
 function createOutputFile(trials: Record<string, string> = {}) {
   return {
     id: 'example',
+    sandbox: 'docker' as const,
     capabilities: {},
     scenarios: {
       example: {
@@ -143,6 +144,24 @@ function createOutputFile(trials: Record<string, string> = {}) {
     trials,
   }
 }
+
+test('defaults legacy experiment manifests to the Docker sandbox', () => {
+  const legacy: Record<string, unknown> = createOutputFile()
+  delete legacy.sandbox
+  expect(ExperimentOutputFileSchema.parse(legacy).sandbox).toBe('docker')
+})
+
+test('rejects experiment shard files with different sandbox backends', async () => {
+  const second = {...createOutputFile(), sandbox: 'copilot-local' as const}
+
+  await expect(
+    mergeExperimentOutputFiles({
+      host: VirtualHost.create(),
+      outputs: [createOutputFile(), second],
+      outputDirectory: '/results',
+    }),
+  ).rejects.toThrow('mismatched sandbox backends')
+})
 
 test('rejects an empty experiment output collection through the schema', async () => {
   await expect(

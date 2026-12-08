@@ -17,6 +17,9 @@ import {
   benchmarksOption,
   copilotConcurrencyOption,
   containerConcurrencyOption,
+  attemptConcurrencyOption,
+  sandboxOption,
+  getSandboxRoot,
   getConcurrencyValue,
   getOutputPath,
   githubCopilotTokenOption,
@@ -145,6 +148,8 @@ const benchmarkCommand = defineCommand({
             benchmarks: benchmarksOption,
             'copilot-concurrency': copilotConcurrencyOption,
             'container-concurrency': containerConcurrencyOption,
+            'attempt-concurrency': attemptConcurrencyOption,
+            sandbox: sandboxOption,
             'output-dir': outputDirectoryOption,
             'plan-path': {
               type: 'string',
@@ -160,12 +165,14 @@ const benchmarkCommand = defineCommand({
             const benchmarksDirectory = path.resolve(args.benchmarks)
             const copilotConcurrency = getConcurrencyValue(args['copilot-concurrency'], 'copilot-concurrency')
             const containerConcurrency = getConcurrencyValue(args['container-concurrency'], 'container-concurrency')
+            const attemptConcurrency = getConcurrencyValue(args['attempt-concurrency'], 'attempt-concurrency')
             const scenariosDirectory = path.resolve(args.scenarios)
             const resultsDirectory = path.resolve(args['output-dir'])
             const artifactsDirectory = path.join(resultsDirectory, 'artifacts')
             const shard = args.shard ? parseShard(args.shard) : undefined
             const outputPath = getOutputPath(resultsDirectory, shard)
             const copilotToken = getCopilotToken(args.token)
+            const sandboxRoot = getSandboxRoot(args.sandbox)
             const planPath = path.resolve(args['plan-path'])
 
             debug({
@@ -173,6 +180,7 @@ const benchmarkCommand = defineCommand({
               benchmarksDirectory,
               copilotConcurrency,
               containerConcurrency,
+              attemptConcurrency,
               outputPath,
               resultsDirectory,
               scenariosDirectory,
@@ -204,7 +212,10 @@ const benchmarkCommand = defineCommand({
               artifactsDirectory,
               copilotConcurrency,
               containerConcurrency,
+              attemptConcurrency,
               copilotToken,
+              sandbox: args.sandbox,
+              sandboxRoot,
               plan,
             })
             const output = createBenchmarkOutput({
@@ -229,6 +240,8 @@ const benchmarkCommand = defineCommand({
         benchmarks: benchmarksOption,
         'copilot-concurrency': copilotConcurrencyOption,
         'container-concurrency': containerConcurrencyOption,
+        'attempt-concurrency': attemptConcurrencyOption,
+        sandbox: sandboxOption,
         name: {
           type: 'positional',
           description: 'The name of the benchmark to run',
@@ -244,17 +257,20 @@ const benchmarkCommand = defineCommand({
         const benchmarksDirectory = path.resolve(args.benchmarks)
         const copilotConcurrency = getConcurrencyValue(args['copilot-concurrency'], 'copilot-concurrency')
         const containerConcurrency = getConcurrencyValue(args['container-concurrency'], 'container-concurrency')
+        const attemptConcurrency = getConcurrencyValue(args['attempt-concurrency'], 'attempt-concurrency')
         const scenariosDirectory = path.resolve(args.scenarios)
         const resultsDirectory = path.resolve(args['output-dir'])
         const artifactsDirectory = path.join(resultsDirectory, 'artifacts')
         const outputPath = getOutputPath(resultsDirectory)
         const copilotToken = getCopilotToken(args.token)
+        const sandboxRoot = getSandboxRoot(args.sandbox)
 
         debug({
           artifactsDirectory,
           benchmarksDirectory,
           copilotConcurrency,
           containerConcurrency,
+          attemptConcurrency,
           outputPath,
           resultsDirectory,
           scenariosDirectory,
@@ -272,7 +288,10 @@ const benchmarkCommand = defineCommand({
           artifactsDirectory,
           copilotConcurrency,
           containerConcurrency,
+          attemptConcurrency,
           copilotToken,
+          sandbox: args.sandbox,
+          sandboxRoot,
           plan,
         })
         const output = createBenchmarkOutput({

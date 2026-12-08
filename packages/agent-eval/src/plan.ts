@@ -185,6 +185,7 @@ type ScenarioImageCacheEntry = {
   active: number
   lastUsed: number
   evicting: boolean
+  invalidated: boolean
 }
 
 type ScenarioImageCacheOptions = {
@@ -195,7 +196,6 @@ type ScenarioImageCacheOptions = {
 
 function createScenarioImageCache({capacity, host, run}: ScenarioImageCacheOptions) {
   const entries = new Map<string, ScenarioImageCacheEntry>()
-  const failedEvictions = new Set<SandboxImage>()
   const capacityWaiters = new Set<() => void>()
   let useCounter = 0
 
@@ -216,23 +216,30 @@ function createScenarioImageCache({capacity, host, run}: ScenarioImageCacheOptio
     })
   }
 
-  async function evict(key: string, entry: ScenarioImageCacheEntry): Promise<void> {
+  async function evict(entry: ScenarioImageCacheEntry): Promise<void> {
     const image = entry.image
     if (image === undefined) {
       return
     }
 
-    entry.evicting = true
+    const aliases = Array.from(entries.entries()).filter(([, alias]) => {
+      return alias.image?.tagName === image.tagName
+    })
+    for (const [, alias] of aliases) {
+      alias.evicting = true
+      alias.invalidated = true
+    }
     info('Evicting scenario image: %s', image.tagName)
     try {
       await removeScenarioImage(image)
-      entries.delete(key)
+      for (const [aliasKey] of aliases) {
+        entries.delete(aliasKey)
+      }
+    } finally {
+      for (const [, alias] of aliases) {
+        alias.evicting = false
+      }
       notifyCapacityWaiters()
-    } catch (err) {
-      failedEvictions.add(image)
-      entries.delete(key)
-      notifyCapacityWaiters()
-      throw err
     }
   }
 
@@ -243,6 +250,11 @@ function createScenarioImageCache({capacity, host, run}: ScenarioImageCacheOptio
       if (cached) {
         if (cached.evicting) {
           await waitForCapacity()
+          continue
+        }
+
+        if (cached.invalidated) {
+          await evict(cached)
           continue
         }
 
@@ -257,20 +269,44 @@ function createScenarioImageCache({capacity, host, run}: ScenarioImageCacheOptio
         }
       }
 
-      if (entries.size < capacity) {
+      const currentEntries = Array.from(entries.entries())
+      const invalidated = currentEntries.find(([, entry]) => {
+        return entry.invalidated && !entry.evicting
+      })
+      if (invalidated) {
+        await evict(invalidated[1])
+        continue
+      }
+
+      if (entries.size < capacity && !currentEntries.some(([, entry]) => entry.evicting)) {
         break
       }
 
-      const candidate = Array.from(entries.entries())
+      // Pending builds may resolve to an existing tag, so wait before removing any aliases.
+      const pendingBuild = currentEntries.some(([, entry]) => entry.image === undefined)
+      const candidate = currentEntries
         .filter(([, entry]) => {
-          return entry.active === 0 && entry.image !== undefined && !entry.evicting
+          return (
+            !pendingBuild &&
+            entry.image !== undefined &&
+            currentEntries.every(([, alias]) => {
+              return alias.image?.tagName !== entry.image?.tagName || (alias.active === 0 && !alias.evicting)
+            })
+          )
         })
         .sort(([, first], [, second]) => {
-          return first.lastUsed - second.lastUsed
+          const lastUsed = (entry: ScenarioImageCacheEntry) => {
+            return Math.max(
+              ...currentEntries
+                .filter(([, alias]) => alias.image?.tagName === entry.image?.tagName)
+                .map(([, alias]) => alias.lastUsed),
+            )
+          }
+          return lastUsed(first) - lastUsed(second)
         })[0]
 
       if (candidate) {
-        await evict(candidate[0], candidate[1])
+        await evict(candidate[1])
       } else {
         await waitForCapacity()
       }
@@ -286,12 +322,14 @@ function createScenarioImageCache({capacity, host, run}: ScenarioImageCacheOptio
       active: 1,
       lastUsed: ++useCounter,
       evicting: false,
+      invalidated: false,
     }
     entries.set(key, entry)
 
     try {
       const image = await pending
       entry.image = image
+      notifyCapacityWaiters()
       return image
     } catch (error) {
       entries.delete(key)
@@ -314,14 +352,12 @@ function createScenarioImageCache({capacity, host, run}: ScenarioImageCacheOptio
   async function cleanup(): Promise<void> {
     const cachedEntries = Array.from(entries.values())
     entries.clear()
-    const images = [
-      ...failedEvictions,
-      ...cachedEntries.flatMap(entry => (entry.image === undefined ? [] : [entry.image])),
-    ]
-    failedEvictions.clear()
+    const images = new Map(
+      cachedEntries.flatMap(entry => (entry.image === undefined ? [] : [[entry.image.tagName, entry.image] as const])),
+    )
 
     await Promise.all(
-      images.map(image => {
+      Array.from(images.values()).map(image => {
         return removeScenarioImage(image).catch(err => {
           warn({err}, 'Failed to remove scenario image: %s', image.tagName)
         })

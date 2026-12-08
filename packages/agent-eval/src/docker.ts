@@ -12,7 +12,8 @@ const RUN_IMAGE_LABEL = 'dev.primer.agent-eval.run'
 
 const DockerDiskUsageSchema = z
   .object({
-    Images: z.array(z.object({Size: z.number()}).passthrough()).default([]),
+    LayersSize: z.number(),
+    Images: z.array(z.unknown()).default([]),
     Containers: z.array(z.unknown()).default([]),
     Volumes: z.array(z.unknown()).default([]),
     BuildCache: z.array(z.object({Size: z.number()}).passthrough()).default([]),
@@ -273,9 +274,7 @@ async function logDockerDiskUsage(operation: string): Promise<void> {
       {
         operation,
         images: usage.Images.length,
-        imageBytes: usage.Images.reduce((total, image) => {
-          return total + image.Size
-        }, 0),
+        imageBytes: usage.LayersSize,
         containers: usage.Containers.length,
         volumes: usage.Volumes.length,
         buildCache: usage.BuildCache.length,

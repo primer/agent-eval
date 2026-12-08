@@ -2,6 +2,7 @@ import {Readable} from 'node:stream'
 import Docker from 'dockerode'
 import {afterEach, expect, test, vi} from 'vitest'
 import {buildImageFromDockerfile, getRunImageLabels, pruneRunImages, removeImage} from './docker'
+import * as logger from './logger'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -15,6 +16,7 @@ function mockBuildProgress(events: ReadonlyArray<Record<string, unknown>>) {
     return Readable.from(lines)
   })
   vi.spyOn(Docker.prototype, 'df').mockResolvedValue({
+    LayersSize: 0,
     Images: [],
     Containers: [],
     Volumes: [],
@@ -99,6 +101,7 @@ test('pruneRunImages only prunes dangling images owned by that run', async () =>
     SpaceReclaimed: 0,
   })
   vi.spyOn(Docker.prototype, 'df').mockResolvedValue({
+    LayersSize: 0,
     Images: [],
     Containers: [],
     Volumes: [],
@@ -120,6 +123,7 @@ test('removeImage records disk usage after removal', async () => {
   vi.spyOn(image, 'remove').mockResolvedValue([])
   vi.spyOn(Docker.prototype, 'getImage').mockReturnValue(image)
   vi.spyOn(Docker.prototype, 'df').mockResolvedValue({
+    LayersSize: 0,
     Images: [],
     Containers: [],
     Volumes: [],
@@ -130,4 +134,19 @@ test('removeImage records disk usage after removal', async () => {
 
   expect(image.remove).toHaveBeenCalledOnce()
   expect(Docker.prototype.df).toHaveBeenCalledOnce()
+})
+
+test('removeImage reports aggregate image storage without counting shared layers twice', async () => {
+  const image = new Docker().getImage('test:latest')
+  vi.spyOn(image, 'remove').mockResolvedValue([])
+  vi.spyOn(Docker.prototype, 'getImage').mockReturnValue(image)
+  vi.spyOn(Docker.prototype, 'df').mockResolvedValue({
+    LayersSize: 150,
+    Images: [{Size: 100}, {Size: 100}],
+  })
+  const info = vi.spyOn(logger, 'info')
+
+  await removeImage({tagName: 'test:latest'})
+
+  expect(info).toHaveBeenCalledWith(expect.objectContaining({images: 2, imageBytes: 150}), 'Docker disk usage')
 })

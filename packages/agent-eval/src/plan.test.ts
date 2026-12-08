@@ -36,6 +36,7 @@ vi.mock('./trial/run', () => {
 
 afterEach(() => {
   vi.clearAllMocks()
+  vi.mocked(buildScenarioImage).mockReset()
 })
 
 function createTrials() {
@@ -390,6 +391,120 @@ test('runPlan rebuilds a scenario image when eviction fails after partial remova
       return scenario.id === 'a'
     }),
   ).toHaveLength(2)
+})
+
+test('runPlan rejects new admissions until failed evictions reclaim capacity', async () => {
+  const failure = new Error('Failed to remove scenario image')
+  vi.mocked(removeScenarioImage).mockRejectedValue(failure)
+
+  await expect(
+    runTestPlan(
+      [
+        createScenarioTrial('a-1', 'a'),
+        createScenarioTrial('b-1', 'b'),
+        createScenarioTrial('c-1', 'c'),
+        createScenarioTrial('a-2', 'a'),
+      ],
+      1,
+      VirtualHost.create(),
+      1,
+    ),
+  ).rejects.toBe(failure)
+
+  expect(buildScenarioImage).toHaveBeenCalledOnce()
+  expect(runTrial).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({trial: expect.objectContaining({id: 'a-1'})}),
+  )
+  expect(removeScenarioImage).toHaveBeenLastCalledWith({tagName: 'agent-eval/scenarios/a:test'})
+  vi.mocked(removeScenarioImage).mockResolvedValue()
+})
+
+test.each([false, true])(
+  'runPlan rebuilds all cached aliases after eviction (partial removal failure: %s)',
+  async fail => {
+    const buildImage = vi.mocked(buildScenarioImage).getMockImplementation()!
+    const images = new Set<string>()
+    vi.mocked(removeScenarioImage).mockImplementation(async image => {
+      images.delete(image.tagName)
+      if (fail) {
+        fail = false
+        throw new Error('Failed after partial removal')
+      }
+    })
+    vi.mocked(runTrial).mockImplementation(async ({trial}) => {
+      expect(images.has(trial.scenario.id)).toBe(true)
+      return {} as Awaited<ReturnType<typeof runTrial>>
+    })
+
+    await vi.mocked(buildScenarioImage).withImplementation(
+      async ({scenario}) => {
+        images.add(scenario.id)
+        return {...(await buildImage({scenario})), tagName: scenario.id}
+      },
+      async () => {
+        const {results} = await runTestPlan([
+          createScenarioTrial('a-1', 'shared', 'first'),
+          createScenarioTrial('b-1', 'shared', 'second'),
+          createScenarioTrial('c-1', 'other'),
+          createScenarioTrial('b-2', 'shared', 'second'),
+        ])
+
+        expect(results).toHaveLength(4)
+        expect(buildScenarioImage).toHaveBeenCalledTimes(4)
+      },
+    )
+
+    expect(images.size).toBe(0)
+  },
+)
+
+test('runPlan keeps shared image tags while any alias is leased', async () => {
+  const buildImage = vi.mocked(buildScenarioImage).getMockImplementation()!
+  const started = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const removed: Array<string> = []
+  vi.mocked(removeScenarioImage).mockImplementation(async image => {
+    removed.push(image.tagName)
+  })
+  vi.mocked(runTrial).mockImplementation(async ({trial}) => {
+    if (trial.id === 'b-1') {
+      await release.promise
+    }
+    if (trial.id === 'd-1') {
+      started.resolve()
+    }
+    return {} as Awaited<ReturnType<typeof runTrial>>
+  })
+
+  await vi.mocked(buildScenarioImage).withImplementation(
+    async ({scenario}) => ({...(await buildImage({scenario})), tagName: scenario.id}),
+    async () => {
+      const run = runTestPlan(
+        [
+          createScenarioTrial('a-1', 'shared', 'first'),
+          createScenarioTrial('b-1', 'shared', 'second'),
+          createScenarioTrial('c-1', 'c'),
+          createScenarioTrial('d-1', 'd'),
+        ],
+        2,
+        VirtualHost.create(),
+        3,
+      )
+      const settled = run.catch(() => {})
+
+      try {
+        await started.promise
+        expect(removed).toEqual(['c'])
+      } finally {
+        release.resolve()
+        await settled
+      }
+
+      await expect(run).resolves.toBeDefined()
+    },
+  )
+
+  expect(removed.filter(tag => tag === 'shared')).toHaveLength(1)
 })
 
 test('runPlan removes scenario images after a trial fails every attempt', async () => {

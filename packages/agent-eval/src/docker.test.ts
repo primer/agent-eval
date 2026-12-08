@@ -150,3 +150,31 @@ test('removeImage reports aggregate image storage without counting shared layers
 
   expect(info).toHaveBeenCalledWith(expect.objectContaining({images: 2, imageBytes: 150}), 'Docker disk usage')
 })
+
+test('removeImage reports disk usage from the modern Docker response', async () => {
+  const image = new Docker().getImage('test:latest')
+  vi.spyOn(image, 'remove').mockResolvedValue([])
+  vi.spyOn(Docker.prototype, 'getImage').mockReturnValue(image)
+  vi.spyOn(Docker.prototype, 'df').mockResolvedValue({
+    ImageUsage: {TotalCount: 2, TotalSize: 150},
+    ContainerUsage: {TotalCount: 3},
+    VolumeUsage: {TotalCount: 4},
+    BuildCacheUsage: {TotalCount: 5, TotalSize: 250},
+  })
+  const info = vi.spyOn(logger, 'info')
+
+  await removeImage({tagName: 'test:latest'})
+
+  expect(info).toHaveBeenCalledWith(
+    {
+      operation: 'remove test:latest',
+      images: 2,
+      imageBytes: 150,
+      containers: 3,
+      volumes: 4,
+      buildCache: 5,
+      buildCacheBytes: 250,
+    },
+    'Docker disk usage',
+  )
+})

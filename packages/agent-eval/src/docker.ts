@@ -10,7 +10,7 @@ const docker = new Docker()
 type ImageBuildOptions = Omit<Docker.ImageBuildOptions, 't'> & {t: string}
 const RUN_IMAGE_LABEL = 'dev.primer.agent-eval.run'
 
-const DockerDiskUsageSchema = z
+const LegacyDockerDiskUsageSchema = z
   .object({
     LayersSize: z.number(),
     Images: z.array(z.unknown()).default([]),
@@ -19,6 +19,33 @@ const DockerDiskUsageSchema = z
     BuildCache: z.array(z.object({Size: z.number()}).passthrough()).default([]),
   })
   .passthrough()
+  .transform(usage => ({
+    images: usage.Images.length,
+    imageBytes: usage.LayersSize,
+    containers: usage.Containers.length,
+    volumes: usage.Volumes.length,
+    buildCache: usage.BuildCache.length,
+    buildCacheBytes: usage.BuildCache.reduce((total, cache) => total + cache.Size, 0),
+  }))
+
+const DockerDiskUsageSchema = z.union([
+  LegacyDockerDiskUsageSchema,
+  z
+    .object({
+      ImageUsage: z.object({TotalCount: z.number(), TotalSize: z.number()}),
+      ContainerUsage: z.object({TotalCount: z.number()}),
+      VolumeUsage: z.object({TotalCount: z.number()}),
+      BuildCacheUsage: z.object({TotalCount: z.number(), TotalSize: z.number()}),
+    })
+    .transform(usage => ({
+      images: usage.ImageUsage.TotalCount,
+      imageBytes: usage.ImageUsage.TotalSize,
+      containers: usage.ContainerUsage.TotalCount,
+      volumes: usage.VolumeUsage.TotalCount,
+      buildCache: usage.BuildCacheUsage.TotalCount,
+      buildCacheBytes: usage.BuildCacheUsage.TotalSize,
+    })),
+])
 
 const IMAGE_BUILD: unique symbol = Symbol('IMAGE_BUILD')
 type ImageBuild = {
@@ -273,14 +300,7 @@ async function logDockerDiskUsage(operation: string): Promise<void> {
     info(
       {
         operation,
-        images: usage.Images.length,
-        imageBytes: usage.LayersSize,
-        containers: usage.Containers.length,
-        volumes: usage.Volumes.length,
-        buildCache: usage.BuildCache.length,
-        buildCacheBytes: usage.BuildCache.reduce((total, cache) => {
-          return total + cache.Size
-        }, 0),
+        ...usage,
       },
       'Docker disk usage',
     )

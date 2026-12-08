@@ -142,7 +142,12 @@ function createScenarioTrial(id: string, scenarioId: string, directory = 'test')
   } as unknown as Trial
 }
 
-async function runTestPlan(trials: Array<Trial>, containerConcurrency = 1, host = VirtualHost.create()) {
+async function runTestPlan(
+  trials: Array<Trial>,
+  containerConcurrency = 1,
+  host = VirtualHost.create(),
+  scenarioImageCacheSize?: number,
+) {
   return await runPlan({
     artifactsDirectory: '/artifacts',
     copilotConcurrency: 1,
@@ -152,6 +157,7 @@ async function runTestPlan(trials: Array<Trial>, containerConcurrency = 1, host 
     plan: {
       trials,
     },
+    scenarioImageCacheSize,
   })
 }
 
@@ -211,6 +217,33 @@ test('runPlan bounds cached images and rebuilds the least recently used scenario
     'build a',
     'remove agent-eval/scenarios/c:test',
     'remove agent-eval/scenarios/a:test',
+  ])
+})
+
+test('runPlan uses the configured scenario image cache size', async () => {
+  const events: Array<string> = []
+  vi.mocked(runTrial).mockImplementation(async ({trial}) => {
+    events.push(`run ${trial.id}`)
+    return {} as Awaited<ReturnType<typeof runTrial>>
+  })
+  vi.mocked(removeScenarioImage).mockImplementation(async image => {
+    events.push(`remove ${image.tagName}`)
+  })
+
+  await runTestPlan(
+    [createScenarioTrial('a-1', 'a'), createScenarioTrial('b-1', 'b'), createScenarioTrial('c-1', 'c')],
+    1,
+    VirtualHost.create(),
+    3,
+  )
+
+  expect(events).toEqual([
+    'run a-1',
+    'run b-1',
+    'run c-1',
+    'remove agent-eval/scenarios/a:test',
+    'remove agent-eval/scenarios/b:test',
+    'remove agent-eval/scenarios/c:test',
   ])
 })
 

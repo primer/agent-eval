@@ -22,6 +22,12 @@ const containerConcurrencyOption = {
   default: '5',
 } as const
 
+const scenarioImageCacheSizeOption = {
+  type: 'string',
+  description:
+    'The maximum number of scenario Docker images to keep cached (defaults to container concurrency plus one)',
+} as const
+
 function getConcurrencyValue(input: string, option: string): number {
   const value = Number(input)
   if (!/^\d+$/.test(input.trim()) || !Number.isSafeInteger(value) || value < 1) {
@@ -113,6 +119,7 @@ export {
   benchmarksOption,
   copilotConcurrencyOption,
   containerConcurrencyOption,
+  scenarioImageCacheSizeOption,
   getConcurrencyValue,
   dockerImageOption,
   githubCopilotTokenOption,

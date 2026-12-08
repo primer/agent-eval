@@ -17,6 +17,7 @@ import {
   benchmarksOption,
   copilotConcurrencyOption,
   containerConcurrencyOption,
+  scenarioImageCacheSizeOption,
   getConcurrencyValue,
   getOutputPath,
   githubCopilotTokenOption,
@@ -145,6 +146,7 @@ const benchmarkCommand = defineCommand({
             benchmarks: benchmarksOption,
             'copilot-concurrency': copilotConcurrencyOption,
             'container-concurrency': containerConcurrencyOption,
+            'scenario-image-cache-size': scenarioImageCacheSizeOption,
             'output-dir': outputDirectoryOption,
             'plan-path': {
               type: 'string',
@@ -160,6 +162,10 @@ const benchmarkCommand = defineCommand({
             const benchmarksDirectory = path.resolve(args.benchmarks)
             const copilotConcurrency = getConcurrencyValue(args['copilot-concurrency'], 'copilot-concurrency')
             const containerConcurrency = getConcurrencyValue(args['container-concurrency'], 'container-concurrency')
+            const scenarioImageCacheSize =
+              args['scenario-image-cache-size'] === undefined
+                ? undefined
+                : getConcurrencyValue(args['scenario-image-cache-size'], 'scenario-image-cache-size')
             const scenariosDirectory = path.resolve(args.scenarios)
             const resultsDirectory = path.resolve(args['output-dir'])
             const artifactsDirectory = path.join(resultsDirectory, 'artifacts')
@@ -173,6 +179,7 @@ const benchmarkCommand = defineCommand({
               benchmarksDirectory,
               copilotConcurrency,
               containerConcurrency,
+              scenarioImageCacheSize,
               outputPath,
               resultsDirectory,
               scenariosDirectory,
@@ -206,6 +213,7 @@ const benchmarkCommand = defineCommand({
               containerConcurrency,
               copilotToken,
               plan,
+              scenarioImageCacheSize,
             })
             const output = createBenchmarkOutput({
               benchmark: manifest.benchmark,
@@ -229,6 +237,7 @@ const benchmarkCommand = defineCommand({
         benchmarks: benchmarksOption,
         'copilot-concurrency': copilotConcurrencyOption,
         'container-concurrency': containerConcurrencyOption,
+        'scenario-image-cache-size': scenarioImageCacheSizeOption,
         name: {
           type: 'positional',
           description: 'The name of the benchmark to run',
@@ -244,6 +253,10 @@ const benchmarkCommand = defineCommand({
         const benchmarksDirectory = path.resolve(args.benchmarks)
         const copilotConcurrency = getConcurrencyValue(args['copilot-concurrency'], 'copilot-concurrency')
         const containerConcurrency = getConcurrencyValue(args['container-concurrency'], 'container-concurrency')
+        const scenarioImageCacheSize =
+          args['scenario-image-cache-size'] === undefined
+            ? undefined
+            : getConcurrencyValue(args['scenario-image-cache-size'], 'scenario-image-cache-size')
         const scenariosDirectory = path.resolve(args.scenarios)
         const resultsDirectory = path.resolve(args['output-dir'])
         const artifactsDirectory = path.join(resultsDirectory, 'artifacts')
@@ -255,6 +268,7 @@ const benchmarkCommand = defineCommand({
           benchmarksDirectory,
           copilotConcurrency,
           containerConcurrency,
+          scenarioImageCacheSize,
           outputPath,
           resultsDirectory,
           scenariosDirectory,
@@ -274,6 +288,7 @@ const benchmarkCommand = defineCommand({
           containerConcurrency,
           copilotToken,
           plan,
+          scenarioImageCacheSize,
         })
         const output = createBenchmarkOutput({
           benchmark,

@@ -86,6 +86,7 @@ type RunPlanOptions<T extends Trial> = {
   copilotToken: string
   host?: Host
   plan: Plan<T>
+  scenarioImageCacheSize?: number
 }
 
 type RunPlanResult<T extends Trial> = {
@@ -99,6 +100,7 @@ async function runPlan<T extends Trial>({
   copilotToken,
   host = DefaultHost,
   plan,
+  scenarioImageCacheSize,
 }: RunPlanOptions<T>): Promise<RunPlanResult<T>> {
   debug(
     'Running plan with %s trials: %o',
@@ -116,8 +118,8 @@ async function runPlan<T extends Trial>({
   // daemon keep their images when this run removes its own
   const run = randomBytes(4).toString('hex')
   const scenarioImages = createScenarioImageCache({
-    // Keep one idle image slot beyond the number of active trial containers.
-    capacity: Math.max(1, containerConcurrency + 1),
+    // By default, keep one idle image slot beyond active trial containers.
+    capacity: scenarioImageCacheSize ?? Math.max(1, containerConcurrency + 1),
     host,
     run,
   })

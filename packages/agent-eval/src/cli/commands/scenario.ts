@@ -11,6 +11,7 @@ import type {RunTrialResult} from '../../trial/run'
 import {
   copilotConcurrencyOption,
   containerConcurrencyOption,
+  scenarioImageCacheSizeOption,
   getConcurrencyValue,
   getCopilotToken,
   getOutputPath,
@@ -154,6 +155,7 @@ const scenarioCommand = defineCommand({
         },
         'copilot-concurrency': copilotConcurrencyOption,
         'container-concurrency': containerConcurrencyOption,
+        'scenario-image-cache-size': scenarioImageCacheSizeOption,
         name: {
           type: 'positional',
           description: 'The name of the scenario',
@@ -169,6 +171,10 @@ const scenarioCommand = defineCommand({
 
         const copilotConcurrency = getConcurrencyValue(args['copilot-concurrency'], 'copilot-concurrency')
         const containerConcurrency = getConcurrencyValue(args['container-concurrency'], 'container-concurrency')
+        const scenarioImageCacheSize =
+          args['scenario-image-cache-size'] === undefined
+            ? undefined
+            : getConcurrencyValue(args['scenario-image-cache-size'], 'scenario-image-cache-size')
         const scenariosDirectory = path.resolve(args.scenarios)
         const resultsDirectory = path.resolve(args['output-dir'])
         const artifactsDirectory = path.join(resultsDirectory, 'artifacts')
@@ -179,6 +185,7 @@ const scenarioCommand = defineCommand({
           artifactsDirectory,
           copilotConcurrency,
           containerConcurrency,
+          scenarioImageCacheSize,
           resultsDirectory,
           scenariosDirectory,
         })
@@ -213,6 +220,7 @@ const scenarioCommand = defineCommand({
           containerConcurrency,
           copilotToken,
           plan,
+          scenarioImageCacheSize,
         })
 
         type ScenarioOutput = {

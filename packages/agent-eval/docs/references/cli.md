@@ -73,13 +73,17 @@ Docker or a Copilot token.
 | `--check <name>`                  | Scenario run only; selects one configured check      |
 | `--copilot-concurrency <n>`, `-c` | Run and plan run; `1`                                |
 | `--container-concurrency <n>`     | Run and plan run; `5`                                |
+| `--scenario-image-cache-size <n>` | Run and plan run; container concurrency plus one     |
 | `--docker-image <image>`          | Run and plan run; package default Node image         |
 | `--token <token>`                 | Run and plan run; prefer `COPILOT_GITHUB_TOKEN`      |
 | `--log-level <level>`             | Root option; `info`                                  |
 
 Concurrency values must be positive integers. Copilot concurrency limits active
 sessions; container concurrency limits active trial containers. Both apply per
-process, so sharding multiplies the aggregate limits. Start small.
+process, so sharding multiplies the aggregate limits. The scenario image cache
+size limits how many scenario images are retained at once; it defaults to
+container concurrency plus one. All three values must be positive integers.
+Start small.
 
 `--runner` accepts `copilot-cli` or `copilot-sdk`. It selects the backend for a
 standalone scenario run (default: `copilot-cli`) and filters trials in an existing

@@ -1,7 +1,9 @@
 import path from 'node:path'
 import Queue from 'p-queue'
+import pino from 'pino'
 import {expect, test, vi} from 'vitest'
 import {VirtualHost} from '../host'
+import {withLogger} from '../logger'
 import {AGENTS_DIR, COPILOT_DIR, SKILLS_DIR, VirtualSandbox, type Sandbox} from '../sandbox'
 import {ControlTreatment} from '../treatment'
 import {runTrial} from './run'
@@ -56,7 +58,7 @@ async function createLifecycleFixture(runner: Trial['runner'] = 'copilot-sdk') {
       }
     }
     if (command === '/opt/agent-eval/copilot/bin/copilot') {
-      return {exitCode: 1, stderr: 'capture failed', stdout: ''}
+      return {exitCode: 1, stderr: '', stdout: ''}
     }
     if (command === 'printenv') {
       return {exitCode: 0, stderr: '', stdout: '/home/node/.npm-global/bin:/usr/bin\n'}
@@ -127,6 +129,8 @@ test.each(['copilot-cli', 'copilot-sdk'] as const)(
 test('runTrial preserves failed evaluation data and saves artifacts when walkthrough capture fails', async () => {
   const fixture = await createLifecycleFixture()
   await using sandbox = fixture.sandbox
+  const logger = pino({enabled: false})
+  const warn = vi.spyOn(logger, 'warn')
   const setupOrder: Array<string> = []
   fixture.trial.scenario.setup = async () => {
     setupOrder.push('scenario')
@@ -148,9 +152,14 @@ test('runTrial preserves failed evaluation data and saves artifacts when walkthr
     },
   ]
 
-  const result = await runTrial({...fixture, sandbox})
+  const result = await withLogger({logger}, () => runTrial({...fixture, sandbox}))
 
   expect(result.walkthrough).toEqual({type: 'Unavailable'})
+  expect(warn).toHaveBeenCalledWith(
+    expect.objectContaining({model: fixture.trial.model.name, exitCode: 1}),
+    '[%s] Unable to capture walkthrough',
+    fixture.trial.id,
+  )
   expect(result.checks).toEqual([
     {
       check: {name: 'check', description: undefined, files: []},
@@ -160,6 +169,36 @@ test('runTrial preserves failed evaluation data and saves artifacts when walkthr
   await expect(
     fixture.host.fs.promises.readFile(`${result.artifacts.workspaceDirectory}/package.json`, 'utf8'),
   ).resolves.toBe('{}')
+})
+
+test.each([
+  [{name: 'gpt-5.5', reasoningEffort: 'high'}, '--reasoning-effort'],
+  [{name: 'fusion', reasoningEffort: 'standard'}, '--fusion-tier'],
+] as const)('saves a walkthrough captured using the trial variant %j', async (model, effortFlag) => {
+  const fixture = await createLifecycleFixture('copilot-cli')
+  fixture.trial.model = model
+  await using sandbox = fixture.sandbox
+  const command = fixture.runCommand.getMockImplementation()!
+  fixture.runCommand.mockImplementation(async (...call) => {
+    const [name, args = [], options] = call
+    if (name === '/opt/agent-eval/copilot/bin/copilot' && options?.allowNonZeroExitCode) {
+      const modelIndex = args.indexOf('--model')
+      const effortIndex = args.indexOf(effortFlag)
+      if (args[modelIndex + 1] !== model.name || args[effortIndex + 1] !== model.reasoningEffort) {
+        return {exitCode: 1, stdout: '', stderr: 'Model or effort is not available'}
+      }
+      await sandbox.writeFile('walkthrough/screenshot.png', 'screenshot')
+      return {exitCode: 0, stdout: '', stderr: ''}
+    }
+    return await command(...call)
+  })
+
+  const result = await runTrial({...fixture, sandbox})
+
+  expect(result.walkthrough).toEqual({type: 'Screenshot', filepath: 'walkthrough/screenshot.png'})
+  await expect(
+    fixture.host.fs.promises.readFile(path.join(result.artifacts.walkthroughDirectory, 'screenshot.png'), 'utf8'),
+  ).resolves.toBe('screenshot')
 })
 
 test('activates the bundled browser only after the task finishes', async () => {

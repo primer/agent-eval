@@ -30,7 +30,9 @@ which selects models dynamically. Its `reasoningEfforts` are Fusion tiers:
 
 There is no `--model` flag. Use an experiment with one model variant when model
 selection matters. Judge and walkthrough sessions use the CLI even when
-implementation uses the SDK.
+implementation uses the SDK. Walkthrough capture uses the trial's model and
+reasoning effort (or Fusion tier), so it does not require access to a separate
+model.
 
 ## Configuration fragments
 

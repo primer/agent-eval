@@ -10,6 +10,7 @@ type BenchmarkExperiment = {
   filepath: string
   name: ExperimentConfig['name']
   description: ExperimentConfig['description']
+  attempts?: ExperimentConfig['attempts']
   models: Array<ModelVariant>
   runners: ExperimentConfig['runners']
   benchmark: Benchmark
@@ -23,6 +24,7 @@ type ScenarioExperiment = {
   filepath: string
   name: ExperimentConfig['name']
   description: ExperimentConfig['description']
+  attempts?: ExperimentConfig['attempts']
   models: Array<ModelVariant>
   runners: ExperimentConfig['runners']
   scenarios: Array<Scenario>

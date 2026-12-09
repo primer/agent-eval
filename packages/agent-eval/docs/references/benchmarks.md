@@ -10,7 +10,7 @@ time. Use an [experiment](experiments.md) to compare multiple interventions.
 | File and import      | `benchmarks/<id>.ts`; `defineConfig` from `@primer/agent-eval/benchmark` |
 | Export               | Named `benchmark` or default                                             |
 | Required fields      | `name`, `description`, `models`, `capabilities`                          |
-| Optional fields      | `setup`, `runners`                                                       |
+| Optional fields      | `setup`, `runners`, `attempts`                                           |
 | CLI identifier       | Filename without extension, not display `name`                           |
 | Automatic treatments | `Control` and `Benchmark`                                                |
 
@@ -69,8 +69,10 @@ Without benchmark setup, both treatment environments are effectively the same.
 That can check wiring but does not measure an intervention.
 
 Trial count is model variants multiplied by scenario memberships across all
-capabilities, multiplied by unique runners, multiplied by two. A scenario in two
-capabilities runs in each. Configure `runners` to select `copilot-cli`,
+capabilities, unique runners, two treatments, and `attempts`. A scenario in two
+capabilities runs in each. Set `attempts` to a positive integer (default `1`) to
+measure [attempt reliability](trials-and-results.md#attempt-reliability).
+Configure `runners` to select `copilot-cli`,
 `copilot-sdk`, or both; omitting it defaults to `['copilot-cli']`.
 There is no benchmark `treatments` array; use an experiment for multiple
 interventions.

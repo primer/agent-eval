@@ -1,4 +1,4 @@
-import {randomBytes} from 'node:crypto'
+import {randomBytes, randomUUID} from 'node:crypto'
 import Queue from 'p-queue'
 import type {CopilotRunner} from './copilot-runner'
 import type {SandboxImage} from './sandbox/images/sandbox'
@@ -22,15 +22,28 @@ type Plan<T extends Trial = Trial> = {
 
 type CreatePlanOptions<T extends Trial> = {
   trials: Array<T>
+  attempts?: number
 }
 
 /**
  * Creates a plan from a collection of trials. We use this to build a plan so
  * th at the trials are randomized before running.
  */
-function createPlan<T extends Trial>({trials}: CreatePlanOptions<T>): Plan<T> {
+function createPlan<T extends Trial>({trials, attempts = 1}: CreatePlanOptions<T>): Plan<T> {
+  const expanded =
+    attempts === 1
+      ? trials
+      : trials.flatMap(trial => {
+          return Array.from({length: attempts}, (_, offset) => {
+            return {
+              ...trial,
+              id: offset === 0 ? trial.id : randomUUID(),
+              attempt: {groupId: trial.id, index: offset + 1, total: attempts},
+            }
+          })
+        })
   return {
-    trials: randomize(trials),
+    trials: randomize(expanded),
   }
 }
 

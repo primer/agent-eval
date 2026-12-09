@@ -10,12 +10,13 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function benchmarkConfig(name: string, runners?: Array<CopilotRunner>): string {
+function benchmarkConfig(name: string, runners?: Array<CopilotRunner>, attempts?: number): string {
   return `export default ${JSON.stringify({
     name,
     description: 'Example benchmark',
     models: ['gpt-5.5'],
     runners,
+    attempts,
     capabilities: [{name: 'Components', scenarios: ['example']}],
   })}`
 }
@@ -92,6 +93,35 @@ test('defaults legacy benchmark plans to the CLI', async () => {
   })
   const parsed = await parseBenchmarkPlanManifest({...options, contents})
   expect(parsed.trials).toEqual(plan.trials)
+})
+
+test('plans independent attempts for each benchmark treatment and runner', async () => {
+  const host = createHost()
+  const filepath = '/benchmarks/design-system.ts'
+  const runners = ['copilot-cli', 'copilot-sdk'] satisfies Array<CopilotRunner>
+  await host.fs.promises.writeFile(filepath, benchmarkConfig('Design System', runners, 3))
+  const options = {host, benchmarksDirectory: '/benchmarks', scenariosDirectory: '/scenarios'}
+  const benchmark = await getBenchmark({...options, name: 'design-system'})
+  const plan = createBenchmarkPlan({benchmark})
+  const manifest = createBenchmarkPlanManifest({benchmark, plan})
+  await host.fs.promises.writeFile(filepath, benchmarkConfig('Design System', runners))
+  const parsed = await parseBenchmarkPlanManifest({...options, contents: JSON.stringify(manifest)})
+
+  expect(parsed.trials).toEqual(plan.trials)
+  expect(parsed.trials).toHaveLength(12)
+  expect(new Set(parsed.trials.map(trial => trial.id)).size).toBe(12)
+  expect(new Set(parsed.trials.map(trial => trial.attempt?.groupId)).size).toBe(4)
+  for (const runner of runners) {
+    for (const treatment of ['Benchmark', 'Control']) {
+      const attempts = parsed.trials
+        .filter(trial => trial.runner === runner && trial.treatment.name === treatment)
+        .map(trial => trial.attempt)
+
+      expect(new Set(attempts.map(attempt => attempt?.groupId)).size).toBe(1)
+      expect(attempts.map(attempt => attempt?.index).sort()).toEqual([1, 2, 3])
+      expect(attempts.map(attempt => attempt?.total)).toEqual([3, 3, 3])
+    }
+  }
 })
 
 test.each(['Design System', 'Renamed Design System'])(

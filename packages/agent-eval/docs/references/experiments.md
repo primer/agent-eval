@@ -11,7 +11,7 @@ plugins, or execution backends on the same tasks. Use a
 | File and import     | `experiments/<id>.ts`; `defineConfig` from `@primer/agent-eval/experiment`           |
 | Export              | Use a default export; named `experiment` also supported                              |
 | Required fields     | `name`, `description`, `models`, `treatments`, and either `scenarios` or `benchmark` |
-| Optional fields     | `setup`, `runners`                                                                   |
+| Optional fields     | `setup`, `runners`, `attempts`                                                       |
 | CLI identifier      | Filename without extension, not display `name`                                       |
 | Scenario references | Folder IDs; alternatively `{path, name?}`                                            |
 | Benchmark reference | Benchmark filename ID; selects its capabilities and scenarios                        |
@@ -39,6 +39,11 @@ column when SDK trials are present.
 
 Each level shows run counts, check summaries, and implementation-agent usage.
 Partial runs show only completed groups, not empty configured capabilities.
+
+Set `attempts` to a positive integer (default `1`) to repeat each combination.
+Benchmark-backed experiments use the experiment's setting, not the benchmark's.
+See [attempt reliability](trials-and-results.md#attempt-reliability) for scoring
+and how to interpret the CLI report.
 
 Website experiment pages show treatment summaries, capability summaries, and
 scenario results within each capability. Usage is averaged per trial, with
@@ -103,7 +108,7 @@ Start with one model, effort, scenario, runner, and treatment beyond control.
 The matrix expands as follows:
 
 ```text
-trials = model variants * scenarios * unique runners * (configured treatments + 1)
+trials = model variants * scenarios * unique runners * (configured treatments + 1) * attempts
 ```
 
 For benchmark-backed experiments, sum scenario counts across capabilities and
@@ -116,6 +121,5 @@ runner and resource confounds their effects; see [models and runners](models-and
 For inline scenario references, `path` resolves from the host working directory,
 not the experiment file. `name` optionally overrides the scenario ID.
 
-Repeat close comparisons in separate output directories; there is no repetition
-field. Inspect per-scenario regressions and use held-out tasks before claiming
-generalization.
+Inspect per-scenario regressions and use held-out tasks before claiming
+generalization. Use separate output directories for separate evaluations.

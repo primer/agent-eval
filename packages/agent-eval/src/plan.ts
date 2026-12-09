@@ -308,33 +308,31 @@ function createScenarioImageCache({capacity, host, run}: ScenarioImageCacheOptio
   }
 
   async function build(scenario: Scenario, key: string, allowDiskPressureRecovery: boolean): Promise<SandboxImage> {
-    const pending = buildScenarioImage({
-      host,
-      scenario,
-      run,
-    })
-    const entry: ScenarioImageCacheEntry = {
-      pending,
-      active: 1,
-      lastUsed: ++useCounter,
-      evicting: false,
-      invalidated: false,
-    }
-    entries.set(key, entry)
+    const pending = Promise.resolve()
+      .then(() => {
+        return buildScenarioImage({
+          host,
+          scenario,
+          run,
+        })
+      })
+      .then(image => {
+        const entry = entries.get(key)
+        if (entry?.pending === pending) {
+          entry.image = image
+        }
+        return image
+      })
+      .catch(async error => {
+        if (entries.get(key)?.pending === pending) {
+          entries.delete(key)
+        }
 
-    try {
-      const image = await pending
-      entry.image = image
-      notifyCapacityWaiters()
-      return image
-    } catch (error) {
-      if (entries.get(key) === entry) {
-        entries.delete(key)
-      }
+        if (!isDockerOutOfSpaceError(error)) {
+          throw error
+        }
 
-      if (isDockerOutOfSpaceError(error)) {
         if (!allowDiskPressureRecovery) {
-          notifyCapacityWaiters()
           throw new ScenarioImageBuildRecoveryError(
             'Scenario image build still failed after reclaiming Docker disk space',
             error,
@@ -358,11 +356,20 @@ function createScenarioImageCache({capacity, host, run}: ScenarioImageCacheOptio
         }
 
         throw new ScenarioImageBuildRecoveredError(error)
-      }
-
-      notifyCapacityWaiters()
-      throw error
+      })
+      .finally(() => {
+        notifyCapacityWaiters()
+      })
+    const entry: ScenarioImageCacheEntry = {
+      pending,
+      active: 1,
+      lastUsed: ++useCounter,
+      evicting: false,
+      invalidated: false,
     }
+    entries.set(key, entry)
+
+    return await pending
   }
 
   async function acquire(scenario: Scenario): Promise<SandboxImage> {

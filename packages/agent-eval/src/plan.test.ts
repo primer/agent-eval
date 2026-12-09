@@ -318,6 +318,49 @@ test('runPlan does not repeat an out-of-space image build after recovery fails',
   expect(runTrial).not.toHaveBeenCalled()
 })
 
+test('runPlan shares the recovery retry limit across concurrent acquisitions of one scenario', async () => {
+  const firstBuildStarted = Promise.withResolvers<void>()
+  const releaseFirstBuild = Promise.withResolvers<void>()
+  let buildCount = 0
+
+  vi.mocked(buildScenarioImage).mockImplementation(async () => {
+    buildCount += 1
+    if (buildCount === 1) {
+      firstBuildStarted.resolve()
+      await releaseFirstBuild.promise
+    }
+
+    throw new Error('failed to export layer: no space left on device')
+  })
+
+  const run = runTestPlan(
+    [createScenarioTrial('a-1', 'a'), createScenarioTrial('a-2', 'a')],
+    2,
+    VirtualHost.create(),
+    1,
+  )
+  const settled = run.then(
+    () => {},
+    () => {},
+  )
+
+  try {
+    await firstBuildStarted.promise
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(buildScenarioImage).toHaveBeenCalledOnce()
+
+    releaseFirstBuild.resolve()
+
+    await expect(run).rejects.toThrow('no space left on device')
+  } finally {
+    releaseFirstBuild.resolve()
+    await settled
+  }
+
+  expect(buildScenarioImage).toHaveBeenCalledTimes(2)
+  expect(runTrial).not.toHaveBeenCalled()
+})
+
 test('runPlan gates capacity waiters before recovering from an out-of-space image build', async () => {
   const failedBuild = Promise.withResolvers<void>()
   const recoveryStarted = Promise.withResolvers<void>()

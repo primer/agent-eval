@@ -38,6 +38,7 @@ test('builds a labeled sandbox base once with walkthrough tools, mise, a writabl
   expect(base.tagName).toMatch(/^agent-eval\/sandbox-base:[a-f0-9]{16}$/)
   expect(buildImageFromDockerfile).toHaveBeenCalledOnce()
   const [dockerfile, options] = vi.mocked(buildImageFromDockerfile).mock.calls[0]!
+  expect(options.nocache).toBeUndefined()
   expect(options.buildargs).toEqual({
     BASE_IMAGE: 'node:26-slim',
     SANDBOX_BASE_IMAGE: base.tagName,

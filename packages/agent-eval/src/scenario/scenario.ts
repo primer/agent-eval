@@ -236,6 +236,10 @@ async function buildScenarioImage({
     const image = await buildImage(context, {
       ...(buildargs === undefined ? {} : {buildargs}),
       ...(runLabels === undefined ? {} : {labels: runLabels}),
+      // Scenario images share leading layers in the classic builder cache, so
+      // removing one image can orphan the unlabeled intermediate layers of
+      // another, which `pruneRunImages` then misses
+      nocache: true,
       t: imageTag,
     })
 

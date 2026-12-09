@@ -194,6 +194,21 @@ type ScenarioImageCacheOptions = {
   run: string
 }
 
+class ScenarioImageBuildRecoveredError extends Error {
+  constructor(cause: unknown) {
+    super('Scenario image build failed after reclaiming Docker disk space', {cause})
+    this.name = 'ScenarioImageBuildRecoveredError'
+  }
+}
+
+class ScenarioImageBuildRecoveryError extends Error {
+  constructor(message: string, cause: unknown) {
+    const detail = cause instanceof Error ? cause.message : String(cause)
+    super(`${message}: ${detail}`, {cause})
+    this.name = 'ScenarioImageBuildRecoveryError'
+  }
+}
+
 function createScenarioImageCache({capacity, host, run}: ScenarioImageCacheOptions) {
   const entries = new Map<string, ScenarioImageCacheEntry>()
   const capacityWaiters = new Set<() => void>()
@@ -280,16 +295,19 @@ function createScenarioImageCache({capacity, host, run}: ScenarioImageCacheOptio
 
       await pruneRunImages(run)
     })()
-    diskPressureRecovery = recovery
+    const guardedRecovery = recovery.catch(error => {
+      throw new ScenarioImageBuildRecoveryError('Failed to reclaim Docker disk space', error)
+    })
+    diskPressureRecovery = guardedRecovery
     try {
-      await recovery
+      await guardedRecovery
     } finally {
       diskPressureRecovery = undefined
       notifyCapacityWaiters()
     }
   }
 
-  async function build(scenario: Scenario, key: string): Promise<SandboxImage> {
+  async function build(scenario: Scenario, key: string, allowDiskPressureRecovery: boolean): Promise<SandboxImage> {
     const pending = buildScenarioImage({
       host,
       scenario,
@@ -313,6 +331,35 @@ function createScenarioImageCache({capacity, host, run}: ScenarioImageCacheOptio
       if (entries.get(key) === entry) {
         entries.delete(key)
       }
+
+      if (isDockerOutOfSpaceError(error)) {
+        if (!allowDiskPressureRecovery) {
+          notifyCapacityWaiters()
+          throw new ScenarioImageBuildRecoveryError(
+            'Scenario image build still failed after reclaiming Docker disk space',
+            error,
+          )
+        }
+
+        const recovery = recoverFromDiskPressure()
+        notifyCapacityWaiters()
+        try {
+          await recovery
+        } catch (recoveryError) {
+          throw new ScenarioImageBuildRecoveryError(
+            'Failed to recover Docker disk space after an image build failed',
+            new AggregateError(
+              [error, recoveryError],
+              `Image build failed (${error instanceof Error ? error.message : String(error)}); ` +
+                `disk-space recovery failed (${recoveryError instanceof Error ? recoveryError.message : String(recoveryError)})`,
+              {cause: recoveryError},
+            ),
+          )
+        }
+
+        throw new ScenarioImageBuildRecoveredError(error)
+      }
+
       notifyCapacityWaiters()
       throw error
     }
@@ -323,20 +370,18 @@ function createScenarioImageCache({capacity, host, run}: ScenarioImageCacheOptio
     let recoveredFromDiskPressure = false
 
     async function recoverAfterBuildFailure(error: unknown): Promise<boolean> {
-      if (!isDockerOutOfSpaceError(error) || recoveredFromDiskPressure) {
+      if (!(error instanceof ScenarioImageBuildRecoveredError)) {
         return false
       }
 
-      recoveredFromDiskPressure = true
-      try {
-        await recoverFromDiskPressure()
-      } catch (recoveryError) {
-        throw new AggregateError(
-          [error, recoveryError],
-          'Failed to recover Docker disk space after an image build failed',
-          {cause: recoveryError},
+      if (recoveredFromDiskPressure) {
+        throw new ScenarioImageBuildRecoveryError(
+          'Scenario image build failed after reclaiming Docker disk space',
+          error,
         )
       }
+
+      recoveredFromDiskPressure = true
       info('Retrying scenario image build after reclaiming run-owned Docker images')
       return true
     }
@@ -386,7 +431,7 @@ function createScenarioImageCache({capacity, host, run}: ScenarioImageCacheOptio
 
       if (entries.size < capacity && !currentEntries.some(([, entry]) => entry.evicting)) {
         try {
-          return await build(scenario, key)
+          return await build(scenario, key, !recoveredFromDiskPressure)
         } catch (error) {
           if (await recoverAfterBuildFailure(error)) {
             continue
@@ -477,7 +522,7 @@ async function retry<T>(fn: () => Promise<T>, retries: number = 3): Promise<T> {
   try {
     return await fn()
   } catch (error) {
-    if (isDockerOutOfSpaceError(error)) {
+    if (error instanceof ScenarioImageBuildRecoveryError) {
       throw error
     }
 

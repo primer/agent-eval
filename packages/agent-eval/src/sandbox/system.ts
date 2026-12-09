@@ -570,7 +570,9 @@ class CommandError extends Error {
   result: CommandResult
 
   constructor(command: ReadonlyArray<string>, result: CommandResult) {
-    super(`Command failed with exit code ${result.exitCode}: ${command.join(' ')}`)
+    const stderr = result.stderr.trim()
+    const message = `Command failed with exit code ${result.exitCode}: ${command.join(' ')}`
+    super(stderr.length > 0 ? `${message}\n${stderr}` : message)
     this.name = 'CommandError'
     this.command = command
     this.result = result

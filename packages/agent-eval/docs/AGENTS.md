@@ -29,6 +29,12 @@ the `agent-eval-investigate` skill (installed separately with
 `npx skills add primer/agent-eval --skill agent-eval-investigate`). It proposes
 setup improvements and offers focused reruns only with the user's approval.
 
+For scenario authoring, use `agent-eval-design` to turn trial evidence into a
+target, prompt, and fixture, or `agent-eval-grade` to turn a defined target into
+checks or a calibrated judge. Install either with
+`npx skills add primer/agent-eval --skill agent-eval-design` or
+`npx skills add primer/agent-eval --skill agent-eval-grade`, respectively.
+
 ## Execution rules
 
 - When a decision or recommendation relies on a resource, include the specific

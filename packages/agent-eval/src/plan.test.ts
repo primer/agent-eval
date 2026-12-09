@@ -248,6 +248,76 @@ test('runPlan uses the configured scenario image cache size', async () => {
   ])
 })
 
+test('runPlan reclaims idle run images before retrying an out-of-space image build', async () => {
+  const activeTrialStarted = Promise.withResolvers<void>()
+  const releaseActiveTrial = Promise.withResolvers<void>()
+  const failedBuild = Promise.withResolvers<void>()
+  const events: Array<string> = []
+  const buildImage = vi.mocked(buildScenarioImage).getMockImplementation()
+  if (!buildImage) {
+    throw new Error('Expected the scenario image builder mock to have an implementation')
+  }
+
+  vi.mocked(buildScenarioImage).mockImplementation(async options => {
+    const {scenario} = options
+    if (scenario.id === 'b' && !events.includes('failed build b')) {
+      events.push('failed build b')
+      failedBuild.resolve()
+      throw new Error('failed to apply diff: no space left on device')
+    }
+
+    events.push(`build ${scenario.id}`)
+    return await buildImage(options)
+  })
+  vi.mocked(runTrial).mockImplementation(async ({trial}) => {
+    if (trial.id === 'a-1') {
+      activeTrialStarted.resolve()
+      await releaseActiveTrial.promise
+    }
+
+    events.push(`run ${trial.id}`)
+    return {} as Awaited<ReturnType<typeof runTrial>>
+  })
+  vi.mocked(removeScenarioImage).mockImplementation(async image => {
+    events.push(`remove ${image.tagName}`)
+  })
+
+  const run = runTestPlan([createScenarioTrial('a-1', 'a'), createScenarioTrial('b-1', 'b')], 2)
+  const settled = run.then(
+    () => {},
+    () => {},
+  )
+
+  try {
+    await Promise.all([activeTrialStarted.promise, failedBuild.promise])
+
+    expect(events).not.toContain('remove agent-eval/scenarios/a:test')
+    expect(events.filter(event => event === 'build b')).toHaveLength(0)
+
+    releaseActiveTrial.resolve()
+
+    await expect(run).resolves.toMatchObject({
+      results: [{trial: {id: 'a-1'}}, {trial: {id: 'b-1'}}],
+    })
+  } finally {
+    releaseActiveTrial.resolve()
+    await settled
+  }
+
+  expect(events.indexOf('remove agent-eval/scenarios/a:test')).toBeLessThan(events.indexOf('build b'))
+  expect(events.filter(event => event === 'failed build b')).toHaveLength(1)
+  expect(pruneRunImages).toHaveBeenCalledTimes(2)
+})
+
+test('runPlan does not repeat an out-of-space image build after recovery fails', async () => {
+  vi.mocked(buildScenarioImage).mockRejectedValue(new Error('failed to export layer: no space left on device'))
+
+  await expect(runTestPlan([createScenarioTrial('a-1', 'a')])).rejects.toThrow('no space left on device')
+
+  expect(buildScenarioImage).toHaveBeenCalledTimes(2)
+  expect(runTrial).not.toHaveBeenCalled()
+})
+
 test('runPlan shares concurrent scenario image builds after cache capacity waits', async () => {
   const trialIds = ['a-1', 'b-1', 'c-1', 'd-1', 'd-2', 'e-1', 'f-1', 'g-1']
   const trialStarted = new Map(

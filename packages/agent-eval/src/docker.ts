@@ -313,6 +313,18 @@ function isDockerNotFoundError(error: unknown): boolean {
   return error instanceof Error && 'statusCode' in error && error.statusCode === 404
 }
 
+function isDockerOutOfSpaceError(error: unknown): boolean {
+  if (error instanceof AggregateError) {
+    return error.errors.some(isDockerOutOfSpaceError)
+  }
+
+  if (!(error instanceof Error)) {
+    return false
+  }
+
+  return /(?:no space left on device|ENOSPC)/i.test(error.message)
+}
+
 const terminationHandlers = {
   SIGINT: () => {
     cleanupActiveContainers()
@@ -453,5 +465,6 @@ export {
   getImageLabels,
   getImageTag,
   getImageReference,
+  isDockerOutOfSpaceError,
 }
 export type {ImageBuild, RunningContainer}

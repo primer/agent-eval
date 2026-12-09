@@ -8,7 +8,7 @@ import type {Trial} from './trial/trial'
 import type {RunTrialResult} from './trial/run'
 import {runTrial} from './trial/run'
 import {buildScenarioImage, removeScenarioImage, type Scenario} from './scenario/scenario'
-import {isDockerOutOfSpaceError, pruneRunImages} from './docker'
+import {isDockerOutOfSpaceError, logDockerInventory, pruneRunImages} from './docker'
 import {selectShard, type Shard} from './shard'
 
 /**
@@ -266,6 +266,7 @@ function createScenarioImageCache({capacity, host, run}: ScenarioImageCacheOptio
 
     info('Reclaiming run-owned Docker images after an out-of-space error')
     const recovery = (async () => {
+      await logDockerInventory('out of space')
       while (true) {
         const currentEntries = Array.from(entries.entries())
         const pendingBuild = currentEntries.some(([, entry]) => entry.image === undefined)

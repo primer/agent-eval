@@ -1,6 +1,8 @@
 import {Readable} from 'node:stream'
 import Docker from 'dockerode'
-import {afterEach, expect, test, vi} from 'vitest'
+import type {StatsFs} from 'node:fs'
+import {statfs} from 'node:fs/promises'
+import {afterEach, beforeEach, expect, test, vi} from 'vitest'
 import {
   buildImageFromDockerfile,
   getRunImageLabels,
@@ -10,9 +12,47 @@ import {
 } from './docker'
 import * as logger from './logger'
 
+vi.mock('node:fs/promises', async importOriginal => {
+  const original = await importOriginal<typeof import('node:fs/promises')>()
+  return {
+    ...original,
+    statfs: vi.fn(),
+  }
+})
+
+beforeEach(() => {
+  vi.spyOn(Docker.prototype, 'info').mockResolvedValue({
+    DockerRootDir: '/var/lib/docker',
+  })
+  vi.spyOn(Docker.prototype, 'listImages').mockResolvedValue([])
+  vi.spyOn(Docker.prototype, 'listContainers').mockResolvedValue([])
+  vi.mocked(statfs).mockResolvedValue(createStatFs({free: 10, total: 100}))
+})
+
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.mocked(statfs).mockReset()
 })
+
+function createStatFs({free, total}: {free: number; total: number}): StatsFs {
+  return {
+    type: 0,
+    bsize: 4096,
+    frsize: 4096,
+    blocks: total,
+    bfree: free,
+    bavail: free,
+    files: 0,
+    ffree: 0,
+  }
+}
+
+function mockImageRemoval(response: unknown) {
+  const image = new Docker().getImage('test:latest')
+  vi.spyOn(image, 'remove').mockResolvedValue(response)
+  vi.spyOn(Docker.prototype, 'getImage').mockReturnValue(image)
+  return image
+}
 
 function mockBuildProgress(events: ReadonlyArray<Record<string, unknown>>) {
   const lines = events.map(event => {
@@ -28,6 +68,7 @@ function mockBuildProgress(events: ReadonlyArray<Record<string, unknown>>) {
     Volumes: [],
     BuildCache: [],
   })
+  vi.spyOn(logger, 'info')
   return buildImage
 }
 
@@ -55,7 +96,10 @@ test('buildImageFromDockerfile returns the image when the build succeeds', async
       forcerm: true,
     }),
   )
-  expect(Docker.prototype.df).toHaveBeenCalledOnce()
+  expect(logger.info).toHaveBeenCalledWith(
+    expect.objectContaining({operation: 'build test:latest'}),
+    'Docker disk usage',
+  )
 })
 
 test('buildImageFromDockerfile rejects when a build step fails', async () => {
@@ -79,7 +123,10 @@ test('buildImageFromDockerfile rejects when a build step fails', async () => {
   ).rejects.toThrow(
     "Failed to build image test:latest: The command '/bin/sh -c npm install' returned a non-zero code: 1",
   )
-  expect(Docker.prototype.df).toHaveBeenCalledOnce()
+  expect(logger.info).toHaveBeenCalledWith(
+    expect.objectContaining({operation: 'build test:latest'}),
+    'Docker disk usage',
+  )
 })
 
 test.each([
@@ -133,7 +180,7 @@ test('pruneRunImages only prunes dangling images owned by that run', async () =>
       label: ['dev.primer.agent-eval.run=run-1'],
     }),
   })
-  expect(Docker.prototype.df).toHaveBeenCalledOnce()
+  expect(Docker.prototype.df).toHaveBeenCalledTimes(2)
 })
 
 test('removeImage records disk usage after removal', async () => {
@@ -192,7 +239,262 @@ test('removeImage reports disk usage from the modern Docker response', async () 
       volumes: 4,
       buildCache: 5,
       buildCacheBytes: 250,
+      freeBytes: 10 * 4096,
+      totalBytes: 100 * 4096,
     },
     'Docker disk usage',
   )
+})
+
+test('removeImage reports free and total space for the Docker data root', async () => {
+  mockImageRemoval([])
+  vi.spyOn(Docker.prototype, 'df').mockResolvedValue({
+    LayersSize: 0,
+  })
+  const info = vi.spyOn(logger, 'info')
+
+  await removeImage({tagName: 'test:latest'})
+
+  expect(statfs).toHaveBeenCalledWith('/var/lib/docker')
+  expect(info).toHaveBeenCalledWith(
+    expect.objectContaining({
+      operation: 'remove test:latest',
+      freeBytes: 10 * 4096,
+      totalBytes: 100 * 4096,
+    }),
+    'Docker disk usage',
+  )
+})
+
+test('removeImage reports root filesystem space when the Docker data root is not on this host', async () => {
+  mockImageRemoval([])
+  vi.spyOn(Docker.prototype, 'df').mockResolvedValue({
+    LayersSize: 0,
+  })
+  vi.mocked(statfs).mockImplementation(async path => {
+    if (path === '/') {
+      return createStatFs({free: 20, total: 200})
+    }
+    throw new Error(`ENOENT: no such file or directory, statfs '${String(path)}'`)
+  })
+  const info = vi.spyOn(logger, 'info')
+
+  await removeImage({tagName: 'test:latest'})
+
+  expect(info).toHaveBeenCalledWith(
+    expect.objectContaining({
+      freeBytes: 20 * 4096,
+      totalBytes: 200 * 4096,
+    }),
+    'Docker disk usage',
+  )
+})
+
+test('removeImage reports how many tags and layers it removed', async () => {
+  mockImageRemoval([{Untagged: 'test:latest'}, {Deleted: 'sha256:a'}, {Deleted: 'sha256:b'}])
+  vi.spyOn(Docker.prototype, 'df').mockResolvedValue({
+    LayersSize: 0,
+  })
+  const info = vi.spyOn(logger, 'info')
+
+  await removeImage({tagName: 'test:latest'})
+
+  expect(info).toHaveBeenCalledWith(
+    {
+      image: 'test:latest',
+      untagged: 1,
+      deleted: 2,
+    },
+    'Removed Docker image',
+  )
+})
+
+test('removeImage reports an image that was already removed', async () => {
+  const image = mockImageRemoval([])
+  vi.mocked(image.remove).mockRejectedValue(Object.assign(new Error('No such image'), {statusCode: 404}))
+  vi.spyOn(Docker.prototype, 'df').mockResolvedValue({
+    LayersSize: 0,
+  })
+  const info = vi.spyOn(logger, 'info')
+
+  await removeImage({tagName: 'test:latest'})
+
+  expect(info).toHaveBeenCalledWith({image: 'test:latest'}, 'Docker image was already removed')
+})
+
+test('pruneRunImages reports a Docker inventory from the legacy disk usage response', async () => {
+  vi.spyOn(Docker.prototype, 'pruneImages').mockResolvedValue({
+    ImagesDeleted: [],
+    SpaceReclaimed: 0,
+  })
+  vi.spyOn(Docker.prototype, 'listImages').mockResolvedValue([
+    {
+      Id: 'sha256:aaaaaaaaaaaa1111',
+      RepoTags: ['scenario:run-1-abc'],
+      Labels: {'dev.primer.agent-eval.run': 'run-1'},
+      Created: 1,
+      Size: 100,
+      SharedSize: -1,
+      Containers: -1,
+    },
+    {
+      Id: 'sha256:bbbbbbbbbbbb2222',
+      RepoTags: ['<none>:<none>'],
+      Labels: null,
+      Created: 2,
+      Size: 300,
+      SharedSize: -1,
+      Containers: -1,
+    },
+  ] as unknown as Array<Docker.ImageInfo>)
+  vi.spyOn(Docker.prototype, 'listContainers').mockResolvedValue([
+    {
+      Id: 'cccccccccccc3333',
+      Image: 'scenario:run-1-abc',
+      State: 'running',
+      Status: 'Up 1 minute',
+    },
+  ] as unknown as Array<Docker.ContainerInfo>)
+  vi.spyOn(Docker.prototype, 'df').mockResolvedValue({
+    LayersSize: 400,
+    Images: [
+      {Id: 'sha256:aaaaaaaaaaaa1111', Size: 100, SharedSize: 20, Containers: 1},
+      {Id: 'sha256:bbbbbbbbbbbb2222', Size: 300, SharedSize: 250, Containers: 0},
+    ],
+    BuildCache: [
+      {Size: 10, InUse: true},
+      {Size: 5, InUse: false},
+    ],
+  })
+  const info = vi.spyOn(logger, 'info')
+
+  await pruneRunImages('run-1')
+
+  expect(info).toHaveBeenCalledWith(
+    {
+      operation: 'prune run run-1',
+      images: 2,
+      untaggedImages: 1,
+      imagesByRun: {
+        'run-1': 1,
+        none: 1,
+      },
+      largestImages: [
+        {
+          id: 'aaaaaaaaaaaa',
+          tags: ['scenario:run-1-abc'],
+          run: 'run-1',
+          created: 1,
+          size: 100,
+          uniqueSize: 80,
+          containers: 1,
+        },
+        {
+          id: 'bbbbbbbbbbbb',
+          tags: [],
+          run: undefined,
+          created: 2,
+          size: 300,
+          uniqueSize: 50,
+          containers: 0,
+        },
+      ],
+      containers: [
+        {
+          id: 'cccccccccccc',
+          image: 'scenario:run-1-abc',
+          state: 'running',
+          status: 'Up 1 minute',
+        },
+      ],
+      buildCache: 2,
+      buildCacheInUse: 1,
+      buildCacheBytes: 15,
+      freeBytes: 10 * 4096,
+      totalBytes: 100 * 4096,
+    },
+    'Docker inventory',
+  )
+})
+
+test('pruneRunImages reports build cache from the modern disk usage response', async () => {
+  vi.spyOn(Docker.prototype, 'pruneImages').mockResolvedValue({
+    ImagesDeleted: [],
+    SpaceReclaimed: 0,
+  })
+  vi.spyOn(Docker.prototype, 'df').mockResolvedValue({
+    ImageUsage: {TotalCount: 0, TotalSize: 0},
+    ContainerUsage: {TotalCount: 0},
+    VolumeUsage: {TotalCount: 0},
+    BuildCacheUsage: {TotalCount: 5, TotalSize: 250},
+  })
+  const info = vi.spyOn(logger, 'info')
+
+  await pruneRunImages('run-1')
+
+  const inventory = info.mock.calls.find(([, message]) => {
+    return message === 'Docker inventory'
+  })
+  expect(inventory?.[0]).toMatchObject({
+    buildCache: 5,
+    buildCacheBytes: 250,
+  })
+  expect(inventory?.[0]).not.toHaveProperty('buildCacheInUse')
+})
+
+test('pruneRunImages continues when Docker diagnostics fail', async () => {
+  vi.spyOn(Docker.prototype, 'pruneImages').mockResolvedValue({
+    ImagesDeleted: [],
+    SpaceReclaimed: 0,
+  })
+  vi.spyOn(Docker.prototype, 'df').mockResolvedValue({
+    LayersSize: 0,
+  })
+  vi.spyOn(Docker.prototype, 'listImages').mockRejectedValue(new Error('connect ENOENT /var/run/docker.sock'))
+  vi.mocked(statfs).mockRejectedValue(new Error('statfs failed'))
+  const info = vi.spyOn(logger, 'info')
+  const warn = vi.spyOn(logger, 'warn')
+
+  await expect(pruneRunImages('run-1')).resolves.toBeUndefined()
+
+  expect(info).toHaveBeenCalledWith(expect.not.objectContaining({freeBytes: expect.anything()}), 'Docker disk usage')
+  expect(warn).toHaveBeenCalledWith(
+    {
+      err: expect.any(Error),
+      operation: 'prune run run-1',
+    },
+    'Failed to read Docker inventory',
+  )
+})
+
+test('buildImageFromDockerfile reports the baseline Docker inventory once per process', async () => {
+  vi.resetModules()
+  const {default: FreshDocker} = await import('dockerode')
+  const freshLogger = await import('./logger')
+  const freshDocker = await import('./docker')
+  vi.spyOn(FreshDocker.prototype, 'buildImage').mockImplementation(async () => {
+    return Readable.from([])
+  })
+  vi.spyOn(FreshDocker.prototype, 'df').mockResolvedValue({
+    LayersSize: 0,
+  })
+  vi.spyOn(FreshDocker.prototype, 'info').mockResolvedValue({})
+  vi.spyOn(FreshDocker.prototype, 'listImages').mockResolvedValue([])
+  vi.spyOn(FreshDocker.prototype, 'listContainers').mockResolvedValue([])
+  const info = vi.spyOn(freshLogger, 'info')
+
+  await freshDocker.buildImageFromDockerfile('FROM node', {
+    t: 'a:latest',
+  })
+  await freshDocker.buildImageFromDockerfile('FROM node', {
+    t: 'b:latest',
+  })
+
+  const inventories = info.mock.calls.filter(([, message]) => {
+    return message === 'Docker inventory'
+  })
+  expect(inventories).toHaveLength(1)
+  expect(inventories[0]?.[0]).toMatchObject({
+    operation: 'baseline',
+  })
 })

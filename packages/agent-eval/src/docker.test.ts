@@ -1,7 +1,13 @@
 import {Readable} from 'node:stream'
 import Docker from 'dockerode'
 import {afterEach, expect, test, vi} from 'vitest'
-import {buildImageFromDockerfile, getRunImageLabels, pruneRunImages, removeImage} from './docker'
+import {
+  buildImageFromDockerfile,
+  getRunImageLabels,
+  isDockerOutOfSpaceError,
+  pruneRunImages,
+  removeImage,
+} from './docker'
 import * as logger from './logger'
 
 afterEach(() => {
@@ -74,6 +80,18 @@ test('buildImageFromDockerfile rejects when a build step fails', async () => {
     "Failed to build image test:latest: The command '/bin/sh -c npm install' returned a non-zero code: 1",
   )
   expect(Docker.prototype.df).toHaveBeenCalledOnce()
+})
+
+test.each([
+  new Error('failed to apply diff: write file: no space left on device'),
+  new Error('Docker returned ENOSPC'),
+  new AggregateError([new Error('failed to export layer: no space left on device')]),
+])('identifies Docker disk exhaustion errors', error => {
+  expect(isDockerOutOfSpaceError(error)).toBe(true)
+})
+
+test('does not classify unrelated Docker build errors as disk exhaustion', () => {
+  expect(isDockerOutOfSpaceError(new Error('failed to pull image'))).toBe(false)
 })
 
 test('buildImageFromDockerfile applies run labels', async () => {

@@ -82,6 +82,81 @@ test('scenario image archives use host files and exclude ignored paths', async (
   ])
 })
 
+test.each([
+  {
+    name: 'scenario-root context',
+    image: {type: 'Default'} as const,
+    archiveRoot: '/image-context/app',
+  },
+  {
+    name: 'custom context',
+    image: {
+      type: 'Build',
+      dockerfile: '/scenarios/example/Dockerfile',
+      context: '/scenarios/example/app',
+      args: {},
+    } as const,
+    archiveRoot: '/image-context',
+  },
+])('$name archives exclude generated directories at every depth', async ({image, archiveRoot}) => {
+  const host = VirtualHost.create({
+    '/scenarios/example/Dockerfile': 'FROM node:26-slim\nCOPY . .\n',
+    '/scenarios/example/app': {
+      'package.json': '{"name":"example"}',
+      node_modules: {'dependency.js': 'Dependency'},
+      '.next': {server: {'page.js': 'Generated page'}},
+      dist: {'index.js': 'Generated output'},
+      '.cache': {'build.bin': 'Build cache'},
+      '.turbo': {'cache.json': 'Turbo cache'},
+      src: {'index.ts': 'export const value = 1'},
+      packages: {
+        ui: {
+          node_modules: {'dependency.js': 'Nested dependency'},
+          '.next': {server: {'page.js': 'Nested generated page'}},
+          dist: {'index.js': 'Nested generated output'},
+          src: {'index.ts': 'export const component = true'},
+        },
+      },
+    },
+  })
+  vi.mocked(buildImage).mockImplementationOnce(async (contextStream, options) => {
+    await pipeline(contextStream, host.archive.extract('/image-context'))
+    return {tagName: options.t}
+  })
+
+  await buildScenarioImage({
+    host,
+    scenario: {
+      id: 'example',
+      directory: '/scenarios/example',
+      prompt: 'Update the example',
+      tags: [],
+      checks: [],
+      judges: [],
+      image,
+    },
+  })
+
+  for (const ignoredPath of [
+    'node_modules',
+    '.next',
+    'dist',
+    '.cache',
+    '.turbo',
+    'packages/ui/node_modules',
+    'packages/ui/.next',
+    'packages/ui/dist',
+  ]) {
+    expect(host.fs.existsSync(path.join(archiveRoot, ignoredPath))).toBe(false)
+  }
+  await expect(host.fs.promises.readFile(path.join(archiveRoot, 'src/index.ts'), 'utf8')).resolves.toBe(
+    'export const value = 1',
+  )
+  await expect(host.fs.promises.readFile(path.join(archiveRoot, 'packages/ui/src/index.ts'), 'utf8')).resolves.toBe(
+    'export const component = true',
+  )
+})
+
 test.each(['Default', 'Reference', 'Build'] as const)(
   '%s images use distinct tags for identical scenarios in different build contexts',
   async type => {

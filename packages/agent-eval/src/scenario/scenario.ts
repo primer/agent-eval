@@ -236,7 +236,10 @@ async function buildScenarioImage({
         }
 
         const relativeFilepath = path.relative(resolvedContextDirectory, absoluteFilepath)
-        return relativeFilepath.split(path.sep).some(pathSegment => defaultIgnored.has(pathSegment))
+        return (
+          relativeFilepath.split(path.sep).some(pathSegment => defaultIgnored.has(pathSegment)) &&
+          host.fs.lstatSync(absoluteFilepath).isDirectory()
+        )
       },
       finish(pack) {
         pack.entry({name: 'Dockerfile'}, dockerfileContents)

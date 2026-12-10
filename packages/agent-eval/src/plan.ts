@@ -7,7 +7,8 @@ import {debug, error as logError, info, warn} from './logger'
 import type {Trial} from './trial/trial'
 import type {RunTrialResult} from './trial/run'
 import {runTrial} from './trial/run'
-import {buildScenarioImage, removeScenarioImage, type Scenario} from './scenario/scenario'
+import {buildScenarioImage, pushScenarioImage, removeScenarioImage, type Scenario} from './scenario/scenario'
+import type {ScenarioImageRegistry} from './scenario/registry'
 import {isDockerOutOfSpaceError, pruneRunImages} from './docker'
 import {selectShard, type Shard} from './shard'
 
@@ -87,6 +88,10 @@ type RunPlanOptions<T extends Trial> = {
   host?: Host
   plan: Plan<T>
   scenarioImageCacheSize?: number
+  /**
+   * Pulls prebuilt scenario images from this registry before building them.
+   */
+  scenarioImageRegistry?: ScenarioImageRegistry
 }
 
 type RunPlanResult<T extends Trial> = {
@@ -101,6 +106,7 @@ async function runPlan<T extends Trial>({
   host = DefaultHost,
   plan,
   scenarioImageCacheSize,
+  scenarioImageRegistry,
 }: RunPlanOptions<T>): Promise<RunPlanResult<T>> {
   debug(
     'Running plan with %s trials: %o',
@@ -122,6 +128,7 @@ async function runPlan<T extends Trial>({
     capacity: scenarioImageCacheSize ?? Math.max(1, containerConcurrency + 1),
     host,
     run,
+    ...(scenarioImageRegistry === undefined ? {} : {registry: scenarioImageRegistry}),
   })
 
   // Wait for all trials before cleaning images, since some may still be using them after one fails.
@@ -192,6 +199,7 @@ type ScenarioImageCacheOptions = {
   capacity: number
   host: Host
   run: string
+  registry?: ScenarioImageRegistry
 }
 
 class ScenarioImageBuildRecoveredError extends Error {
@@ -209,7 +217,7 @@ class ScenarioImageBuildRecoveryError extends Error {
   }
 }
 
-function createScenarioImageCache({capacity, host, run}: ScenarioImageCacheOptions) {
+function createScenarioImageCache({capacity, host, run, registry}: ScenarioImageCacheOptions) {
   const entries = new Map<string, ScenarioImageCacheEntry>()
   const capacityWaiters = new Set<() => void>()
   let useCounter = 0
@@ -314,6 +322,7 @@ function createScenarioImageCache({capacity, host, run}: ScenarioImageCacheOptio
           host,
           scenario,
           run,
+          ...(registry === undefined ? {} : {registry}),
         })
       })
       .then(image => {
@@ -513,6 +522,77 @@ function createScenarioImageCache({capacity, host, run}: ScenarioImageCacheOptio
   }
 }
 
+type PushPlanScenarioImagesOptions<T extends Trial> = {
+  host?: Host
+  plan: Plan<T>
+  registry: ScenarioImageRegistry
+  /**
+   * Splits the plan's unique scenarios, not its trials, so that separate
+   * workers can push different images in parallel.
+   */
+  shard?: Shard
+}
+
+type PushPlanScenarioImagesResult = {
+  images: Array<{scenario: string; reference: string; pushed: boolean}>
+}
+
+/**
+ * Builds and pushes each unique scenario image in a plan once so that every
+ * shard of the plan can pull it with `scenarioImageRegistry`.
+ */
+async function pushPlanScenarioImages<T extends Trial>({
+  host = DefaultHost,
+  plan,
+  registry,
+  shard,
+}: PushPlanScenarioImagesOptions<T>): Promise<PushPlanScenarioImagesResult> {
+  const scenarios = new Map<string, Scenario>()
+  for (const trial of plan.trials) {
+    const key = JSON.stringify([trial.scenario.id, trial.scenario.directory])
+    if (!scenarios.has(key)) {
+      scenarios.set(key, trial.scenario)
+    }
+  }
+
+  const sorted = Array.from(scenarios.entries())
+    .sort(([first], [second]) => {
+      return first.localeCompare(second)
+    })
+    .map(([, scenario]) => {
+      return scenario
+    })
+  const selected = shard ? selectShard(sorted, shard) : sorted
+  const run = randomBytes(4).toString('hex')
+  const images: PushPlanScenarioImagesResult['images'] = []
+
+  try {
+    for (const scenario of selected) {
+      const {reference, pushed} = await pushScenarioImage({
+        host,
+        scenario,
+        registry,
+        run,
+      })
+      images.push({
+        scenario: scenario.id,
+        reference,
+        pushed,
+      })
+    }
+  } finally {
+    try {
+      await pruneRunImages(run)
+    } catch (err) {
+      warn({err, run}, 'Failed to prune dangling images for run')
+    }
+  }
+
+  return {
+    images,
+  }
+}
+
 function randomize<T>(input: Array<T>): Array<T> {
   const randomized: Array<T> = input.slice()
 
@@ -541,5 +621,5 @@ async function retry<T>(fn: () => Promise<T>, retries: number = 3): Promise<T> {
   }
 }
 
-export {createPlan, createPlanFromManifest, selectPlanTrials, runPlan}
-export type {Plan, RunPlanResult}
+export {createPlan, createPlanFromManifest, selectPlanTrials, runPlan, pushPlanScenarioImages}
+export type {Plan, PushPlanScenarioImagesResult, RunPlanResult}

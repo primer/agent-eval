@@ -11,13 +11,16 @@ import {
 import {createExperimentPlan, createExperimentPlanManifest, parseExperimentPlanManifest} from '../../experiment/plan'
 import {DefaultHost as host} from '../../host'
 import {debug, info} from '../../logger'
-import {createPlanFromManifest, selectPlanTrials, runPlan} from '../../plan'
+import {createPlanFromManifest, pushPlanScenarioImages, selectPlanTrials, runPlan} from '../../plan'
+import {parseScenarioImageRegistry} from '../../scenario/registry'
 import {parseShard} from '../../shard'
 import {
   benchmarksOption,
   copilotConcurrencyOption,
   containerConcurrencyOption,
   scenarioImageCacheSizeOption,
+  scenarioImageRegistryOption,
+  getScenarioImageRegistry,
   experimentsOption,
   getConcurrencyValue,
   getCopilotToken,
@@ -135,6 +138,72 @@ const experimentCommand = defineCommand({
             info('Wrote experiment plan to: %s', path.relative(process.cwd(), outputPath))
           },
         }),
+        'push-images': defineCommand({
+          meta: {
+            name: 'push-images',
+            description: 'Build each scenario image in a experiment plan once and push it to a registry',
+          },
+          args: {
+            benchmarks: benchmarksOption,
+            experiments: experimentsOption,
+            'plan-path': {
+              type: 'string',
+              description: 'The path to the plan',
+              default: './plan.json',
+            },
+            scenarios: scenariosOption,
+            'scenario-image-registry': {
+              ...scenarioImageRegistryOption,
+              required: true,
+            },
+            shard: {
+              type: 'string',
+              description: "The share of the plan's unique scenario images to push, formatted as order/total",
+            },
+          },
+          async run({args}) {
+            const benchmarksDirectory = path.resolve(args.benchmarks)
+            const experimentsDirectory = path.resolve(args.experiments)
+            const scenariosDirectory = path.resolve(args.scenarios)
+            const registry = parseScenarioImageRegistry(args['scenario-image-registry'])
+            const shard = args.shard ? parseShard(args.shard) : undefined
+            const planPath = path.resolve(args['plan-path'])
+
+            debug({
+              benchmarksDirectory,
+              experimentsDirectory,
+              planPath,
+              registry,
+              scenariosDirectory,
+              shard,
+            })
+
+            info('Parsing plan manifest from: %s', path.relative(process.cwd(), planPath))
+            if (!host.fs.existsSync(planPath)) {
+              throw new Error(`Plan file does not exist: ${planPath}`)
+            }
+
+            const contents = await host.fs.promises.readFile(planPath, 'utf-8')
+            const manifest = await parseExperimentPlanManifest({
+              benchmarksDirectory,
+              experimentsDirectory,
+              contents,
+              scenariosDirectory,
+            })
+            const plan = createPlanFromManifest({
+              trials: manifest.trials,
+            })
+            const {images} = await pushPlanScenarioImages({
+              plan,
+              registry,
+              ...(shard === undefined ? {} : {shard}),
+            })
+
+            for (const image of images) {
+              info('%s scenario image for %s: %s', image.pushed ? 'Pushed' : 'Found', image.scenario, image.reference)
+            }
+          },
+        }),
         run: defineCommand({
           meta: {
             name: 'run',
@@ -146,6 +215,7 @@ const experimentCommand = defineCommand({
             'copilot-concurrency': copilotConcurrencyOption,
             'container-concurrency': containerConcurrencyOption,
             'scenario-image-cache-size': scenarioImageCacheSizeOption,
+            'scenario-image-registry': scenarioImageRegistryOption,
             'output-dir': outputDirectoryOption,
             'plan-path': {
               type: 'string',
@@ -166,6 +236,7 @@ const experimentCommand = defineCommand({
               args['scenario-image-cache-size'] === undefined
                 ? undefined
                 : getConcurrencyValue(args['scenario-image-cache-size'], 'scenario-image-cache-size')
+            const scenarioImageRegistry = getScenarioImageRegistry(args['scenario-image-registry'])
             const scenariosDirectory = path.resolve(args.scenarios)
             const resultsDirectory = path.resolve(args['output-dir'])
             const artifactsDirectory = path.join(resultsDirectory, 'artifacts')
@@ -181,6 +252,7 @@ const experimentCommand = defineCommand({
               copilotConcurrency,
               containerConcurrency,
               scenarioImageCacheSize,
+              scenarioImageRegistry,
               outputPath,
               resultsDirectory,
               scenariosDirectory,
@@ -216,6 +288,7 @@ const experimentCommand = defineCommand({
               copilotToken,
               plan,
               scenarioImageCacheSize,
+              ...(scenarioImageRegistry === undefined ? {} : {scenarioImageRegistry}),
             })
             const output = createExperimentOutput({experiment: manifest.experiment, runPlanResult})
             await writeExperimentOutput({output, outputPath})

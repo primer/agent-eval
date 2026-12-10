@@ -2,11 +2,18 @@ import path from 'node:path'
 import {Readable} from 'node:stream'
 import {pipeline} from 'node:stream/promises'
 import {afterEach, expect, test, vi} from 'vitest'
-import {buildImage, getImageReference, removeImage} from '../docker'
+import {buildImage, getImageReference, hasRegistryImage, pullImage, pushImage, removeImage, tagImage} from '../docker'
 import {VirtualHost} from '../host'
 import {DEFAULT_DOCKER_IMAGE} from '../sandbox/constants'
 import {getSandboxBaseImage, getSandboxImage, removeSandboxImage} from '../sandbox/images/sandbox'
-import {buildScenarioImage, removeScenarioImage, type Scenario} from './scenario'
+import {parseScenarioImageRegistry} from './registry'
+import {
+  buildScenarioImage,
+  getScenarioImageReference,
+  pushScenarioImage,
+  removeScenarioImage,
+  type Scenario,
+} from './scenario'
 
 vi.mock('../docker', async importOriginal => {
   const original = await importOriginal<typeof import('../docker')>()
@@ -17,6 +24,16 @@ vi.mock('../docker', async importOriginal => {
       return {tagName: options.t}
     }),
     removeImage: vi.fn<typeof original.removeImage>(async () => {}),
+    pullImage: vi.fn<typeof original.pullImage>(async reference => {
+      return {tagName: reference}
+    }),
+    tagImage: vi.fn<typeof original.tagImage>(async (_image, reference) => {
+      return {tagName: reference}
+    }),
+    pushImage: vi.fn<typeof original.pushImage>(async () => {}),
+    hasRegistryImage: vi.fn<typeof original.hasRegistryImage>(async () => {
+      return false
+    }),
   }
 })
 
@@ -391,4 +408,148 @@ test('removes the scenario image if adding sandbox layers fails without masking 
   ).rejects.toBe(sandboxFailure)
 
   expect(removeImage).toHaveBeenCalledWith({tagName: expect.stringMatching(/^agent-eval\/scenarios\/example:/)})
+})
+
+const registry = parseScenarioImageRegistry('ghcr.io/owner/repo')
+
+function createDefaultScenario(directory: string): Scenario {
+  return {
+    id: 'example',
+    directory,
+    prompt: 'Update the example',
+    tags: [],
+    checks: [],
+    judges: [],
+    image: {type: 'Default'},
+  }
+}
+
+test('registry references match across checkout paths and change with build context contents', async () => {
+  const host = VirtualHost.create({
+    '/first/example/package.json': '{"name":"example"}',
+    '/second/example/package.json': '{"name":"example"}',
+    '/third/example/package.json': '{"name":"changed"}',
+  })
+
+  const first = await getScenarioImageReference({host, scenario: createDefaultScenario('/first/example'), registry})
+  const second = await getScenarioImageReference({host, scenario: createDefaultScenario('/second/example'), registry})
+  const third = await getScenarioImageReference({host, scenario: createDefaultScenario('/third/example'), registry})
+
+  expect(first).toMatch(/^ghcr\.io\/owner\/repo\/scenarios\/example:[a-f0-9]{16}$/)
+  expect(second).toBe(first)
+  expect(third).not.toBe(first)
+})
+
+test('registry references include build args', async () => {
+  const host = VirtualHost.create({
+    '/scenarios/example/Dockerfile': 'FROM node:26-slim\nARG NPM_REGISTRY\n',
+  })
+  const createScenario = (npmRegistry: string): Scenario => {
+    return {
+      ...createDefaultScenario('/scenarios/example'),
+      image: {
+        type: 'Build',
+        dockerfile: '/scenarios/example/Dockerfile',
+        context: '/scenarios/example',
+        args: {NPM_REGISTRY: npmRegistry},
+      },
+    }
+  }
+
+  const first = await getScenarioImageReference({host, scenario: createScenario('http://localhost:4873/'), registry})
+  const second = await getScenarioImageReference({host, scenario: createScenario('http://localhost:4874/'), registry})
+
+  expect(first).not.toBe(second)
+})
+
+test('pulls a prebuilt scenario image under the run-owned tag instead of building it', async () => {
+  const host = VirtualHost.create({
+    '/scenarios/example/package.json': '{"name":"example"}',
+  })
+  const reference = await getScenarioImageReference({
+    host,
+    scenario: createDefaultScenario('/scenarios/example'),
+    registry,
+  })
+
+  const image = await buildScenarioImage({
+    host,
+    scenario: createDefaultScenario('/scenarios/example'),
+    run: 'a1b2c3d4',
+    registry,
+  })
+
+  expect(image.tagName).toMatch(/^agent-eval\/scenarios\/example:a1b2c3d4-[a-f0-9]{16}$/)
+  expect(pullImage).toHaveBeenCalledWith(reference, undefined)
+  expect(tagImage).toHaveBeenCalledWith({tagName: reference}, image.tagName)
+  expect(removeImage).toHaveBeenCalledWith({tagName: reference})
+  expect(buildImage).not.toHaveBeenCalled()
+  expect(getSandboxImage).toHaveBeenCalledWith({
+    image: {tagName: image.tagName},
+    base: {tagName: `agent-eval/sandbox-base:${DEFAULT_DOCKER_IMAGE}`},
+    name: 'agent-eval/scenarios/example',
+    runLabels: {'dev.primer.agent-eval.run': 'a1b2c3d4'},
+  })
+
+  vi.mocked(removeImage).mockClear()
+  await removeScenarioImage(image)
+
+  expect(removeImage).toHaveBeenCalledExactlyOnceWith({tagName: image.tagName})
+})
+
+test('builds the scenario image when the prebuilt image cannot be pulled', async () => {
+  const host = VirtualHost.create({
+    '/scenarios/example/package.json': '{"name":"example"}',
+  })
+  vi.mocked(pullImage).mockRejectedValueOnce(new Error('manifest unknown'))
+
+  const pulled = await buildScenarioImage({
+    host,
+    scenario: createDefaultScenario('/scenarios/example'),
+    run: 'a1b2c3d4',
+    registry,
+  })
+  const local = await buildScenarioImage({
+    host,
+    scenario: createDefaultScenario('/scenarios/example'),
+    run: 'a1b2c3d4',
+  })
+
+  expect(pulled.tagName).toBe(local.tagName)
+  expect(tagImage).not.toHaveBeenCalled()
+  expect(buildImage).toHaveBeenCalledTimes(2)
+  expect(vi.mocked(buildImage).mock.calls[0]![1]).toEqual({
+    labels: {'dev.primer.agent-eval.run': 'a1b2c3d4'},
+    t: pulled.tagName,
+  })
+})
+
+test('pushes a built scenario image to its registry reference and removes the local tags', async () => {
+  const host = VirtualHost.create({
+    '/scenarios/example/package.json': '{"name":"example"}',
+  })
+  const scenario = createDefaultScenario('/scenarios/example')
+  const reference = await getScenarioImageReference({host, scenario, registry})
+
+  const result = await pushScenarioImage({host, scenario, registry, run: 'a1b2c3d4'})
+  const built = vi.mocked(buildImage).mock.calls[0]![1].t
+
+  expect(result).toEqual({reference, pushed: true})
+  expect(hasRegistryImage).toHaveBeenCalledWith(reference, undefined)
+  expect(tagImage).toHaveBeenCalledWith({tagName: built}, reference)
+  expect(pushImage).toHaveBeenCalledWith({tagName: reference}, undefined)
+  expect(vi.mocked(removeImage).mock.calls).toEqual([[{tagName: reference}], [{tagName: built}]])
+})
+
+test('skips building and pushing a scenario image the registry already has', async () => {
+  const host = VirtualHost.create({
+    '/scenarios/example/package.json': '{"name":"example"}',
+  })
+  vi.mocked(hasRegistryImage).mockResolvedValueOnce(true)
+
+  const result = await pushScenarioImage({host, scenario: createDefaultScenario('/scenarios/example'), registry})
+
+  expect(result.pushed).toBe(false)
+  expect(buildImage).not.toHaveBeenCalled()
+  expect(pushImage).not.toHaveBeenCalled()
 })

@@ -6,6 +6,7 @@ import {
   getRunImageLabels,
   isDockerOutOfSpaceError,
   pruneRunImages,
+  pullImage,
   removeImage,
 } from './docker'
 import * as logger from './logger'
@@ -194,5 +195,40 @@ test('removeImage reports disk usage from the modern Docker response', async () 
       buildCacheBytes: 250,
     },
     'Docker disk usage',
+  )
+})
+
+test('pullImage sends registry credentials in the auth header instead of the query', async () => {
+  const createImage = vi.spyOn(Docker.prototype, 'createImage').mockImplementation(async () => {
+    return Readable.from([`${JSON.stringify({status: 'Pull complete'})}\n`])
+  })
+  vi.spyOn(Docker.prototype, 'df').mockResolvedValue({
+    LayersSize: 0,
+  })
+  const auth = {
+    username: 'user',
+    password: 'pass',
+    serveraddress: 'ghcr.io',
+  }
+
+  await expect(pullImage('ghcr.io/owner/repo/scenarios/example:0123456789abcdef', auth)).resolves.toEqual({
+    tagName: 'ghcr.io/owner/repo/scenarios/example:0123456789abcdef',
+  })
+  expect(createImage).toHaveBeenCalledWith(auth, {
+    fromImage: 'ghcr.io/owner/repo/scenarios/example',
+    tag: '0123456789abcdef',
+  })
+})
+
+test('pullImage rejects with the error reported in pull progress', async () => {
+  vi.spyOn(Docker.prototype, 'createImage').mockImplementation(async () => {
+    return Readable.from([`${JSON.stringify({error: 'manifest unknown'})}\n`])
+  })
+  vi.spyOn(Docker.prototype, 'df').mockResolvedValue({
+    LayersSize: 0,
+  })
+
+  await expect(pullImage('localhost:5000/scenarios/example:0123456789abcdef')).rejects.toThrow(
+    'Failed to pull image localhost:5000/scenarios/example:0123456789abcdef: manifest unknown',
   )
 })

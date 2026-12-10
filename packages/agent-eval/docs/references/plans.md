@@ -57,6 +57,33 @@ order. Assignment is based on trial position, balancing trial count rather
 than execution time. `--runner` filters after assignment; it does not move
 trials between shards.
 
+### Prebuilt scenario images
+
+By default, each worker builds every scenario image it needs. To build each
+image once, push them to a registry before the shards start, then pass the same
+registry to every shard:
+
+```sh
+npx agent-eval experiment plan push-images --plan-path ./comparison-plan.json --scenario-image-registry ghcr.io/owner/repo
+npx agent-eval experiment plan run --plan-path ./comparison-plan.json --shard 1/2 --scenario-image-registry ghcr.io/owner/repo --output-dir ./results/comparison-01
+```
+
+- Images are pushed to `<registry>/scenarios/<scenario-id>:<hash>`. The hash
+  covers the build context contents, Dockerfile, and build args (for example
+  `NPM_REGISTRY`), so a worker only pulls an image that matches what it would
+  build.
+- `push-images` skips images the registry already has. `--shard` splits the
+  plan's unique scenarios, not its trials, so separate workers can push in
+  parallel.
+- If a pull fails or the image is missing, the worker logs a warning and builds
+  the image locally. Pulled images are removed like built images.
+- Credentials come from `auths` in the Docker config file (for example, after
+  `docker login`). Credential helpers are not supported; without credentials,
+  requests are anonymous.
+- Pushed images keep the base image and system packages from when they were
+  built. Use a registry prefix per run to rebuild them on each run.
+- Workers still build the tools and sandbox base images locally.
+
 Each worker writes `output-<order>.json` plus `artifacts/`. Collect both workers'
 complete output directories into one directory without changing the layout:
 

@@ -1,8 +1,9 @@
 import {afterEach, expect, test, vi} from 'vitest'
 import type {CopilotRunner} from './copilot-runner'
 import {VirtualHost} from './host'
-import {runPlan, selectPlanTrials} from './plan'
-import {buildScenarioImage, removeScenarioImage, type Scenario} from './scenario/scenario'
+import {pushPlanScenarioImages, runPlan, selectPlanTrials} from './plan'
+import {parseScenarioImageRegistry} from './scenario/registry'
+import {buildScenarioImage, pushScenarioImage, removeScenarioImage, type Scenario} from './scenario/scenario'
 import {runTrial} from './trial/run'
 import type {Trial} from './trial/trial'
 import {pruneRunImages} from './docker'
@@ -23,6 +24,12 @@ vi.mock('./scenario/scenario', () => {
       }
     }),
     removeScenarioImage: vi.fn(async () => {}),
+    pushScenarioImage: vi.fn(async ({scenario}: {scenario: Scenario}) => {
+      return {
+        reference: `ghcr.io/owner/repo/scenarios/${scenario.id}:test`,
+        pushed: true,
+      }
+    }),
   }
 })
 
@@ -779,4 +786,51 @@ test('runPlan builds images owned by each run', async () => {
   expect(pruneRunImages).toHaveBeenCalledTimes(2)
   expect(pruneRunImages).toHaveBeenNthCalledWith(1, runs[0])
   expect(pruneRunImages).toHaveBeenNthCalledWith(2, runs[1])
+})
+
+test('runPlan pulls scenario images from the configured registry', async () => {
+  const registry = parseScenarioImageRegistry('ghcr.io/owner/repo')
+
+  await runPlan({
+    artifactsDirectory: '/artifacts',
+    copilotConcurrency: 1,
+    containerConcurrency: 1,
+    copilotToken: 'token',
+    host: VirtualHost.create(),
+    plan: {
+      trials: [createScenarioTrial('a-1', 'a')],
+    },
+    scenarioImageRegistry: registry,
+  })
+
+  expect(buildScenarioImage).toHaveBeenCalledWith(expect.objectContaining({registry}))
+})
+
+test('pushPlanScenarioImages pushes each unique scenario once and shards by scenario', async () => {
+  const registry = parseScenarioImageRegistry('ghcr.io/owner/repo')
+  const trials = [
+    createScenarioTrial('c-1', 'c'),
+    createScenarioTrial('a-1', 'a'),
+    createScenarioTrial('b-1', 'b'),
+    createScenarioTrial('a-2', 'a'),
+    createScenarioTrial('c-2', 'c'),
+  ]
+
+  const all = await pushPlanScenarioImages({plan: {trials}, registry})
+  const shard = await pushPlanScenarioImages({plan: {trials}, registry, shard: {order: 2, total: 2}})
+
+  expect(
+    all.images.map(image => {
+      return image.scenario
+    }),
+  ).toEqual(['a', 'b', 'c'])
+  expect(shard.images).toEqual([
+    {
+      scenario: 'b',
+      reference: 'ghcr.io/owner/repo/scenarios/b:test',
+      pushed: true,
+    },
+  ])
+  expect(pushScenarioImage).toHaveBeenCalledTimes(4)
+  expect(pruneRunImages).toHaveBeenCalledTimes(2)
 })

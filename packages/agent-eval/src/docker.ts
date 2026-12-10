@@ -61,6 +61,51 @@ type BuildProgressEvent = {
   }
 }
 
+type RegistryAuth = {
+  username?: string
+  password?: string
+  identitytoken?: string
+  serveraddress: string
+}
+
+/**
+ * Waits for a Docker progress stream to finish. Docker reports failed steps as
+ * progress events, not stream errors, so the first error event rejects with
+ * `describeFailure` and the reported message.
+ */
+async function followProgress(stream: NodeJS.ReadableStream, describeFailure: string): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    let progressError: string | undefined
+
+    docker.modem.followProgress(
+      stream,
+      error => {
+        if (error) {
+          reject(error)
+        } else if (progressError !== undefined) {
+          reject(new Error(`${describeFailure}: ${progressError}`))
+        } else {
+          resolve()
+        }
+      },
+      (event: BuildProgressEvent) => {
+        const errorMessage = event.errorDetail?.message ?? event.error
+        if (errorMessage !== undefined && progressError === undefined) {
+          progressError = errorMessage
+        }
+
+        if (event.stream) {
+          // Trim trailing newlines
+          const message = event.stream.replace(/[\r\n]+$/, '')
+          if (message) {
+            debug('[docker] %s', message)
+          }
+        }
+      },
+    )
+  })
+}
+
 async function buildImage(context: NodeJS.ReadableStream, options: ImageBuildOptions): Promise<ImageBuild> {
   try {
     const stream = await docker.buildImage(context, {
@@ -69,43 +114,88 @@ async function buildImage(context: NodeJS.ReadableStream, options: ImageBuildOpt
       forcerm: true,
     })
 
-    await new Promise<void>((resolve, reject) => {
-      // Docker reports failed build steps as progress events, not stream errors
-      let buildError: string | undefined
-
-      docker.modem.followProgress(
-        stream,
-        error => {
-          if (error) {
-            reject(error)
-          } else if (buildError !== undefined) {
-            reject(new Error(`Failed to build image ${options.t}: ${buildError}`))
-          } else {
-            resolve()
-          }
-        },
-        (event: BuildProgressEvent) => {
-          const errorMessage = event.errorDetail?.message ?? event.error
-          if (errorMessage !== undefined && buildError === undefined) {
-            buildError = errorMessage
-          }
-
-          if (event.stream) {
-            // Trim trailing newlines
-            const message = event.stream.replace(/[\r\n]+$/, '')
-            if (message) {
-              debug('[docker] %s', message)
-            }
-          }
-        },
-      )
-    })
+    await followProgress(stream, `Failed to build image ${options.t}`)
 
     return {
       tagName: options.t,
     }
   } finally {
     await logDockerDiskUsage(`build ${options.t}`)
+  }
+}
+
+type ImageReferenceParts = {
+  repository: string
+  tag: string
+}
+
+function getImageReferenceParts(reference: string): ImageReferenceParts {
+  const separator = reference.lastIndexOf(':')
+  if (separator === -1 || separator < reference.lastIndexOf('/')) {
+    throw new Error(`Expected image reference to include a tag: ${reference}`)
+  }
+
+  return {
+    repository: reference.slice(0, separator),
+    tag: reference.slice(separator + 1),
+  }
+}
+
+/**
+ * Pulls `reference` from its registry. Credentials are sent in the registry
+ * auth header, never in the query string.
+ */
+async function pullImage(reference: string, auth?: RegistryAuth): Promise<ImageBuild> {
+  const {repository, tag} = getImageReferenceParts(reference)
+  const options = {
+    fromImage: repository,
+    tag,
+  }
+
+  try {
+    const stream = auth === undefined ? await docker.createImage(options) : await docker.createImage(auth, options)
+    await followProgress(stream, `Failed to pull image ${reference}`)
+
+    return {
+      tagName: reference,
+    }
+  } finally {
+    await logDockerDiskUsage(`pull ${reference}`)
+  }
+}
+
+async function pushImage(image: ImageBuild, auth?: RegistryAuth): Promise<void> {
+  const {repository, tag} = getImageReferenceParts(image.tagName)
+  const stream = await docker.getImage(repository).push({
+    tag,
+    ...(auth === undefined ? {} : {authconfig: auth}),
+  })
+  await followProgress(stream, `Failed to push image ${image.tagName}`)
+}
+
+/**
+ * Checks whether a registry has `reference` without pulling it. Any registry
+ * error, including missing credentials, is reported as a missing image.
+ */
+async function hasRegistryImage(reference: string, auth?: RegistryAuth): Promise<boolean> {
+  try {
+    await docker.getImage(reference).distribution(auth === undefined ? {} : {authconfig: auth})
+    return true
+  } catch (err) {
+    debug({err}, 'Registry image is not available: %s', reference)
+    return false
+  }
+}
+
+async function tagImage(image: ImageBuild, reference: string): Promise<ImageBuild> {
+  const {repository, tag} = getImageReferenceParts(reference)
+  await docker.getImage(image.tagName).tag({
+    repo: repository,
+    tag,
+  })
+
+  return {
+    tagName: reference,
   }
 }
 
@@ -465,6 +555,10 @@ export {
   getImageLabels,
   getImageTag,
   getImageReference,
+  hasRegistryImage,
   isDockerOutOfSpaceError,
+  pullImage,
+  pushImage,
+  tagImage,
 }
-export type {ImageBuild, RunningContainer}
+export type {ImageBuild, RegistryAuth, RunningContainer}

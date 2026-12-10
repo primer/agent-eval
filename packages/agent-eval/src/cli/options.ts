@@ -1,6 +1,7 @@
 import path from 'node:path'
 import {CopilotRunnerSchema} from '../copilot-runner'
 import {DEFAULT_DOCKER_IMAGE} from '../sandbox'
+import {parseScenarioImageRegistry, type ScenarioImageRegistry} from '../scenario/registry'
 import type {Shard} from '../shard'
 
 const benchmarksOption = {
@@ -27,6 +28,20 @@ const scenarioImageCacheSizeOption = {
   description:
     'The maximum number of scenario Docker images to keep cached (defaults to container concurrency plus one)',
 } as const
+
+const scenarioImageRegistryOption = {
+  type: 'string',
+  description:
+    'A registry repository prefix for prebuilt scenario images, for example ghcr.io/owner/repo. Plan runs pull matching images from it before building',
+} as const
+
+function getScenarioImageRegistry(value: string | undefined): ScenarioImageRegistry | undefined {
+  if (value === undefined) {
+    return undefined
+  }
+
+  return parseScenarioImageRegistry(value)
+}
 
 function getConcurrencyValue(input: string, option: string): number {
   const value = Number(input)
@@ -120,7 +135,9 @@ export {
   copilotConcurrencyOption,
   containerConcurrencyOption,
   scenarioImageCacheSizeOption,
+  scenarioImageRegistryOption,
   getConcurrencyValue,
+  getScenarioImageRegistry,
   dockerImageOption,
   githubCopilotTokenOption,
   getCopilotToken,

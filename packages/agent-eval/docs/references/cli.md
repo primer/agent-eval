@@ -19,10 +19,12 @@ Image commands require Docker but not a Copilot token.
 | `benchmark run <name>`          | Run a benchmark directly                      |
 | `benchmark plan create <name>`  | Write a benchmark plan                        |
 | `benchmark plan run`            | Execute a saved benchmark plan                |
+| `benchmark plan push-images`    | Push a benchmark plan's scenario images       |
 | `benchmark merge`               | Merge benchmark shard results                 |
 | `experiment run <name>`         | Run an experiment directly                    |
 | `experiment plan create <name>` | Write an experiment plan                      |
 | `experiment plan run`           | Execute a saved experiment plan               |
+| `experiment plan push-images`   | Push an experiment plan's scenario images     |
 | `experiment merge`              | Merge experiment shard results                |
 | `scenario run <name>`           | Run one scenario                              |
 | `scenario image build <name>`   | Build a scenario sandbox image                |
@@ -67,8 +69,9 @@ Docker or a Copilot token.
 | `--scenarios <dir>`               | Run, plan, image build, and UI; `./scenarios`        |
 | `--output-dir <dir>`              | Run, plan run, and merge; `./results`                |
 | `--output-path <file>`            | Plan create only; `plan.json`                        |
-| `--plan-path <file>`              | Plan run only; `./plan.json`                         |
-| `--shard <order>/<total>`         | Plan run only; omitted means all trials              |
+| `--plan-path <file>`              | Plan run and push images; `./plan.json`              |
+| `--shard <order>/<total>`         | Plan run and push images; omitted means all          |
+| `--scenario-image-registry <ref>` | Plan run (optional) and push images (required)       |
 | `--runner <runner>`               | Scenario run and plan run; see below                 |
 | `--check <name>`                  | Scenario run only; selects one configured check      |
 | `--copilot-concurrency <n>`, `-c` | Run and plan run; `1`                                |
@@ -84,6 +87,9 @@ process, so sharding multiplies the aggregate limits. The scenario image cache
 size limits how many scenario images are retained at once; it defaults to
 container concurrency plus one. All three values must be positive integers.
 Start small.
+
+`--scenario-image-registry` is a lowercase registry repository prefix such as
+`ghcr.io/owner/repo`. See [plans](plans.md#prebuilt-scenario-images).
 
 `--runner` accepts `copilot-cli` or `copilot-sdk`. It selects the backend for a
 standalone scenario run (default: `copilot-cli`) and filters trials in an existing

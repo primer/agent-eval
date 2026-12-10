@@ -1,7 +1,14 @@
 import {parseArgs} from 'citty'
 import {expect, test} from 'vitest'
 import {createScenarioPlan} from '../scenario/plan'
-import {getConcurrencyValue, runnerFilterOption, runnerOption, scenarioImageCacheSizeOption} from './options'
+import {
+  getConcurrencyValue,
+  getScenarioImageRegistry,
+  runnerFilterOption,
+  runnerOption,
+  scenarioImageCacheSizeOption,
+  scenarioImageRegistryOption,
+} from './options'
 
 test.each([
   {
@@ -56,4 +63,19 @@ test('parses a scenario image cache size and requires a positive integer', () =>
   expect(() => getConcurrencyValue('0', 'scenario-image-cache-size')).toThrow(
     'Expected --scenario-image-cache-size to be a positive integer, received: "0"',
   )
+})
+
+test('parses an optional scenario image registry', () => {
+  const options = {
+    'scenario-image-registry': scenarioImageRegistryOption,
+  }
+
+  const parsed = parseArgs<typeof options>(['--scenario-image-registry', 'ghcr.io/owner/repo'], options)
+
+  expect(getScenarioImageRegistry(parsed['scenario-image-registry'])).toEqual({
+    host: 'ghcr.io',
+    repository: 'ghcr.io/owner/repo',
+  })
+  expect(getScenarioImageRegistry(parseArgs<typeof options>([], options)['scenario-image-registry'])).toBeUndefined()
+  expect(() => getScenarioImageRegistry('owner/repo')).toThrow('Invalid scenario image registry "owner/repo"')
 })

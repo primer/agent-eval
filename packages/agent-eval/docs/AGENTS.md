@@ -25,15 +25,17 @@ not a prerequisite for every operation.
 | Upgrade existing APIs, configuration, or workflows          | [Migrations](migrations/README.md)                                                                              |
 
 For an evidence-driven investigation of why a model behaved a certain way, use
-the `agent-eval-investigate` skill (installed separately with
-`npx skills add primer/agent-eval --skill agent-eval-investigate`). It proposes
-setup improvements and offers focused reruns only with the user's approval.
+the `agent-eval-investigate` skill. It proposes setup improvements and offers
+focused reruns only with the user's approval.
 
 For scenario authoring, use `agent-eval-design` to turn trial evidence into a
 target, prompt, and fixture, or `agent-eval-grade` to turn a defined target into
-checks or a calibrated judge. Install either with
-`npx skills add primer/agent-eval --skill agent-eval-design` or
-`npx skills add primer/agent-eval --skill agent-eval-grade`, respectively.
+checks or a calibrated judge.
+
+Install these skills separately with your preferred installer, such as `gh skill`
+or `npx skills`. For example, run
+`npx skills add primer/agent-eval --skill agent-eval-design`, replacing the skill
+name with `agent-eval-grade` or `agent-eval-investigate` as needed.
 
 ## Execution rules
 

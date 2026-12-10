@@ -1,7 +1,9 @@
+import pino from 'pino'
 import {describe, expect, test, vi} from 'vitest'
 import {getAgentSession} from './agent'
 import {KNOWN_MESSAGE_TYPES, KnownMessageSchema, parseMessage, runCopilotCli} from './copilot-cli'
 import {VirtualHost} from './host'
+import {withLogger} from './logger'
 import {COPILOT_DIR, NODE_USER, VirtualSandbox, type Sandbox} from './sandbox'
 
 describe(parseMessage, () => {
@@ -471,5 +473,55 @@ describe(runCopilotCli, () => {
       }),
     ).rejects.toThrow()
     expect(runCommand).toHaveBeenLastCalledWith('rm', ['-f', '--', usagePath], {user: NODE_USER})
+  })
+
+  test('keeps the result and warns when removing the temporary file fails', async () => {
+    await using sandbox: Sandbox = await VirtualSandbox.create()
+    const cleanupError = new Error('Docker is out of disk space')
+    let usagePath = ''
+    vi.spyOn(sandbox, 'runCommand').mockImplementation(async (command, args = []) => {
+      if (command === 'rm') {
+        throw cleanupError
+      }
+      usagePath = args[args.indexOf('--usage-output-file') + 1]
+      await sandbox.writeFile(usagePath, JSON.stringify({modelMetrics: {}}))
+      return {exitCode: 0, stderr: '', stdout: ''}
+    })
+    const logger = pino({enabled: false})
+    const warn = vi.spyOn(logger, 'warn')
+
+    const messages = await withLogger({logger}, () => {
+      return runCopilotCli({
+        sandbox,
+        copilotToken: 'test-token',
+        prompt: 'Build a page',
+        model: {name: 'gpt-5.5', reasoningEffort: 'high'},
+      })
+    })
+
+    expect(messages).toEqual([])
+    expect(warn).toHaveBeenCalledWith({err: cleanupError, usagePath}, 'Failed to remove Copilot usage file')
+  })
+
+  test('preserves the original error when removing the temporary file fails', async () => {
+    await using sandbox: Sandbox = await VirtualSandbox.create()
+    const runError = new Error('Copilot failed')
+    vi.spyOn(sandbox, 'runCommand').mockImplementation(async command => {
+      if (command === 'rm') {
+        throw new Error('Docker is out of disk space')
+      }
+      throw runError
+    })
+
+    await expect(
+      withLogger({logger: pino({enabled: false})}, () => {
+        return runCopilotCli({
+          sandbox,
+          copilotToken: 'test-token',
+          prompt: 'Build a page',
+          model: {name: 'gpt-5.5', reasoningEffort: 'high'},
+        })
+      }),
+    ).rejects.toBe(runError)
   })
 })

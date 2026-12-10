@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto'
 import * as z from 'zod/mini'
 import {getCopilotTelemetryEnv} from './copilot-runner'
+import {warn} from './logger'
 import type {ModelVariant} from './model'
 import {COPILOT_DIR, NODE_USER} from './sandbox/constants'
 import type {Sandbox} from './sandbox/types'
@@ -491,7 +492,11 @@ async function runCopilotCli({
       return isMessageType(message, 'result') ? {...message, usage: {...message.usage, outputTokens}} : message
     })
   } finally {
-    await sandbox.runCommand('rm', ['-f', '--', usagePath], {user: NODE_USER})
+    try {
+      await sandbox.runCommand('rm', ['-f', '--', usagePath], {user: NODE_USER})
+    } catch (err) {
+      warn({err, usagePath}, 'Failed to remove Copilot usage file')
+    }
   }
 }
 

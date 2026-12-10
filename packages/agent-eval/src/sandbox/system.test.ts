@@ -304,3 +304,32 @@ test('propagates archive source errors', async () => {
 
   await expect(resource.readFile('example.txt')).rejects.toThrow(error)
 })
+
+test.each([
+  {
+    name: 'includes trimmed stderr',
+    stderr: '\nError response from daemon: no space left on device\n',
+    message:
+      'Command failed with exit code 128: rm -f -- usage.json\nError response from daemon: no space left on device',
+  },
+  {
+    name: 'omits empty stderr',
+    stderr: ' \n',
+    message: 'Command failed with exit code 128: rm -f -- usage.json',
+  },
+])('runCommand error $name', async ({stderr, message}) => {
+  const {sandbox} = await createSandbox()
+  await using resource = sandbox
+  vi.spyOn(docker, 'exec').mockResolvedValue({
+    stdout: '',
+    stderr,
+    exitCode: 128,
+  })
+
+  await expect(resource.runCommand('rm', ['-f', '--', 'usage.json'])).rejects.toThrow(
+    expect.objectContaining({
+      name: 'CommandError',
+      message,
+    }),
+  )
+})

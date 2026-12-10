@@ -33,6 +33,8 @@ type DockerImage =
   | {type: 'Build'; dockerfile: string; context: string; args: Readonly<Record<string, string>>}
   | {type: 'Default'}
 
+const defaultIgnored = new Set(['.cache', '.next', 'dist', '.turbo', 'node_modules'])
+
 const DockerImageSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('Reference'),
@@ -67,7 +69,6 @@ function getScenarioIgnoreFiles(scenario: Scenario): Array<{filepath: string; re
   const scenarioConfigPath = path.join(scenario.directory, 'scenario.config.ts')
   ignored.set(scenarioConfigPath, 'scenario.config.ts')
 
-  const defaultIgnored = new Set(['.cache', '.next', 'dist', '.turbo', 'node_modules'])
   for (const ignoredPath of defaultIgnored) {
     const ignoredFilePath = path.join(scenario.directory, ignoredPath)
     ignored.set(ignoredFilePath, ignoredPath)
@@ -221,10 +222,24 @@ async function buildScenarioImage({
         return ignoreFile.filepath
       }),
     )
+    const resolvedContextDirectory = path.resolve(contextDirectory)
     const context = host.archive.pack(contextDirectory, {
       finalize: false,
       ignore(filepath) {
-        return ignored.has(filepath)
+        if (ignored.has(filepath)) {
+          return true
+        }
+
+        const absoluteFilepath = path.isAbsolute(filepath) ? filepath : path.resolve(resolvedContextDirectory, filepath)
+        if (!isPathInside(resolvedContextDirectory, absoluteFilepath)) {
+          return false
+        }
+
+        const relativeFilepath = path.relative(resolvedContextDirectory, absoluteFilepath)
+        return (
+          relativeFilepath.split(path.sep).some(pathSegment => defaultIgnored.has(pathSegment)) &&
+          host.fs.lstatSync(absoluteFilepath).isDirectory()
+        )
       },
       finish(pack) {
         pack.entry({name: 'Dockerfile'}, dockerfileContents)

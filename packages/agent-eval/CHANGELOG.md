@@ -1,5 +1,18 @@
 # @primer/agent-eval
 
+## 0.23.0
+
+### Minor Changes
+
+- 371dc32: Log free disk space, image removal details, and a Docker inventory at debug level to help diagnose disk pressure during runs.
+
+### Patch Changes
+
+- a3f1582: Recover from Docker disk pressure by evicting this run's idle images before retrying an image build.
+- 3bd3ea0: Build scenario images while other trials run, so builds no longer reduce container concurrency.
+- a06d028: Remove all layers of scenario images after use so long runs no longer run out of disk space.
+- 4b64635: Keep trial results when Copilot usage file cleanup fails, and include stderr in command error messages.
+
 ## 0.22.0
 
 ### Minor Changes

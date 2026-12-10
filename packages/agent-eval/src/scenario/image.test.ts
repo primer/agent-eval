@@ -131,6 +131,29 @@ test.each(['Default', 'Reference', 'Build'] as const)(
   },
 )
 
+test('scenario images build without the layer cache', async () => {
+  const host = VirtualHost.create({
+    '/scenarios/example/package.json': '{"name":"example"}',
+  })
+
+  await buildScenarioImage({
+    host,
+    scenario: {
+      id: 'example',
+      directory: '/scenarios/example',
+      prompt: 'Update the example',
+      tags: [],
+      checks: [],
+      judges: [],
+      image: {type: 'Default'},
+    },
+    run: 'a1b2c3d4',
+  })
+
+  expect(buildImage).toHaveBeenCalledOnce()
+  expect(vi.mocked(buildImage).mock.calls[0]![1].nocache).toBe(true)
+})
+
 test('scenario images owned by a run use their own tag for the same contents', async () => {
   const host = VirtualHost.create({
     '/scenarios/example/package.json': '{"name":"example"}',
@@ -229,8 +252,12 @@ test('Build images receive the default sandbox base and user build args, and inc
       return options
     }),
   ).toEqual([
-    {buildargs: {AGENT_EVAL_BASE_IMAGE: base, NPM_REGISTRY: 'http://localhost:4873/'}, t: first.tagName},
-    {buildargs: {AGENT_EVAL_BASE_IMAGE: base, NPM_REGISTRY: 'http://localhost:4874/'}, t: second.tagName},
+    {buildargs: {AGENT_EVAL_BASE_IMAGE: base, NPM_REGISTRY: 'http://localhost:4873/'}, nocache: true, t: first.tagName},
+    {
+      buildargs: {AGENT_EVAL_BASE_IMAGE: base, NPM_REGISTRY: 'http://localhost:4874/'},
+      nocache: true,
+      t: second.tagName,
+    },
   ])
   expect(first.tagName).not.toBe(second.tagName)
   expect(first.tagName).toBe(
@@ -352,6 +379,7 @@ test('Build images that do not use the sandbox base skip building it', async () 
     buildargs: {
       NPM_REGISTRY: 'http://localhost:4873/',
     },
+    nocache: true,
     t: image.tagName,
   })
   expect(getSandboxImage).toHaveBeenCalledWith({

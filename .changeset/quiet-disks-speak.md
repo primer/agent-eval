@@ -1,5 +1,5 @@
 ---
-'@primer/agent-eval': patch
+'@primer/agent-eval': minor
 ---
 
 Log free disk space, image removal details, and a Docker inventory at debug level to help diagnose disk pressure during runs.

@@ -467,9 +467,10 @@ async function getDockerFilesystemUsage(): Promise<DockerFilesystemUsage> {
     const stats = await statfs(dockerRootDir).catch(() => {
       return statfs('/')
     })
+    const blockSize = stats.frsize || stats.bsize
     return {
-      freeBytes: stats.bavail * stats.bsize,
-      totalBytes: stats.blocks * stats.bsize,
+      freeBytes: stats.bavail * blockSize,
+      totalBytes: stats.blocks * blockSize,
     }
   } catch (err) {
     warn({err}, 'Failed to read Docker filesystem usage')

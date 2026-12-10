@@ -124,13 +124,31 @@ async function runPlan<T extends Trial>({
     run,
   })
 
+  // Trials reserve cache entries in plan order, so cache capacity bounds how
+  // far image builds run ahead of trials without pulling later trials forward.
+  let previousReservation: Promise<void> = Promise.resolve()
+
   // Wait for all trials before cleaning images, since some may still be using them after one fails.
   const outcomes = await Promise.allSettled(
     plan.trials.map(async trial => {
-      return await retry(() => {
-        return containerQueue.add(async () => {
-          const dockerImage = await scenarioImages.acquire(trial.scenario)
-          try {
+      const turn = previousReservation
+      const reservation = Promise.withResolvers<void>()
+      previousReservation = reservation.promise
+
+      return await retry(async () => {
+        // Acquire the image before taking a container slot so that builds do
+        // not hold slots. Slot holders already have their image, so waiting
+        // for a slot while holding an image cannot block them.
+        let dockerImage: SandboxImage
+        try {
+          await turn
+          dockerImage = await scenarioImages.acquire(trial.scenario, reservation.resolve)
+        } finally {
+          reservation.resolve()
+        }
+
+        try {
+          return await containerQueue.add(async () => {
             await using sandbox = await host.createSandbox({
               dockerImage,
             })
@@ -146,10 +164,10 @@ async function runPlan<T extends Trial>({
               trial,
               result,
             }
-          } finally {
-            await scenarioImages.release(trial.scenario, dockerImage)
-          }
-        })
+          })
+        } finally {
+          await scenarioImages.release(trial.scenario, dockerImage)
+        }
       })
     }),
   )
@@ -307,7 +325,14 @@ function createScenarioImageCache({capacity, host, run}: ScenarioImageCacheOptio
     }
   }
 
-  async function build(scenario: Scenario, key: string, allowDiskPressureRecovery: boolean): Promise<SandboxImage> {
+  // Returns the pending build without awaiting it, so a trial that starts a
+  // build resumes before later trials that share it.
+  function build(
+    scenario: Scenario,
+    key: string,
+    allowDiskPressureRecovery: boolean,
+    onReserve: () => void,
+  ): Promise<SandboxImage> {
     const pending = Promise.resolve()
       .then(() => {
         return buildScenarioImage({
@@ -368,11 +393,16 @@ function createScenarioImageCache({capacity, host, run}: ScenarioImageCacheOptio
       invalidated: false,
     }
     entries.set(key, entry)
+    onReserve()
 
-    return await pending
+    return pending
   }
 
-  async function acquire(scenario: Scenario): Promise<SandboxImage> {
+  /**
+   * Resolves with the scenario image once it is ready. `onReserve` runs when
+   * the caller holds a cache entry, before a pending build finishes.
+   */
+  async function acquire(scenario: Scenario, onReserve: () => void = () => {}): Promise<SandboxImage> {
     const key = getKey(scenario)
     let recoveredFromDiskPressure = false
 
@@ -413,6 +443,7 @@ function createScenarioImageCache({capacity, host, run}: ScenarioImageCacheOptio
 
         cached.active += 1
         cached.lastUsed = ++useCounter
+        onReserve()
         try {
           return await cached.pending
         } catch (error) {
@@ -438,7 +469,7 @@ function createScenarioImageCache({capacity, host, run}: ScenarioImageCacheOptio
 
       if (entries.size < capacity && !currentEntries.some(([, entry]) => entry.evicting)) {
         try {
-          return await build(scenario, key, !recoveredFromDiskPressure)
+          return await build(scenario, key, !recoveredFromDiskPressure, onReserve)
         } catch (error) {
           if (await recoverAfterBuildFailure(error)) {
             continue

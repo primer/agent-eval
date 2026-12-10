@@ -174,13 +174,8 @@ test('runPlan removes cached scenario images after all trials settle', async () 
 
   await runTestPlan([createScenarioTrial('a-1', 'a'), createScenarioTrial('b-1', 'b'), createScenarioTrial('a-2', 'a')])
 
-  expect(events).toEqual([
-    'run a-1',
-    'run b-1',
-    'run a-2',
-    'remove agent-eval/scenarios/a:test',
-    'remove agent-eval/scenarios/b:test',
-  ])
+  expect(events.slice(0, 3)).toEqual(expect.arrayContaining(['run a-1', 'run b-1', 'run a-2']))
+  expect(events.slice(3)).toEqual(['remove agent-eval/scenarios/a:test', 'remove agent-eval/scenarios/b:test'])
 })
 
 test('runPlan bounds cached images and rebuilds the least recently used scenario', async () => {
@@ -246,6 +241,122 @@ test('runPlan uses the configured scenario image cache size', async () => {
     'remove agent-eval/scenarios/b:test',
     'remove agent-eval/scenarios/c:test',
   ])
+})
+
+test('runPlan runs trials with ready images while another scenario image builds', async () => {
+  const buildStarted = Promise.withResolvers<void>()
+  const releaseBuild = Promise.withResolvers<void>()
+  const buildImage = vi.mocked(buildScenarioImage).getMockImplementation()!
+  vi.mocked(buildScenarioImage).mockImplementation(async options => {
+    if (options.scenario.id === 'slow') {
+      buildStarted.resolve()
+      await releaseBuild.promise
+    }
+
+    return await buildImage(options)
+  })
+
+  const run = runTestPlan([createScenarioTrial('slow-1', 'slow'), createScenarioTrial('a-1', 'a')], 1)
+  const settled = run.then(
+    () => {},
+    () => {},
+  )
+
+  try {
+    await buildStarted.promise
+    await vi.waitFor(() => {
+      expect(runTrial).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({trial: expect.objectContaining({id: 'a-1'})}),
+      )
+    })
+
+    releaseBuild.resolve()
+    await expect(run).resolves.toMatchObject({
+      results: [{trial: {id: 'slow-1'}}, {trial: {id: 'a-1'}}],
+    })
+  } finally {
+    releaseBuild.resolve()
+    await settled
+  }
+})
+
+test('runPlan reserves scenario images in plan order', async () => {
+  const events: Array<string> = []
+  vi.mocked(runTrial).mockImplementation(async ({trial}) => {
+    events.push(`run ${trial.id}`)
+    return {} as Awaited<ReturnType<typeof runTrial>>
+  })
+
+  await runTestPlan(
+    [createScenarioTrial('a-1', 'a'), createScenarioTrial('b-1', 'b'), createScenarioTrial('a-2', 'a')],
+    1,
+    VirtualHost.create(),
+    1,
+  )
+
+  expect(events).toEqual(['run a-1', 'run b-1', 'run a-2'])
+})
+
+test.each([
+  {
+    containerConcurrency: 2,
+    scenarioImageCacheSize: 2,
+  },
+  {
+    containerConcurrency: 3,
+    scenarioImageCacheSize: 1,
+  },
+])(
+  'runPlan completes every trial with cache size $scenarioImageCacheSize and container concurrency $containerConcurrency',
+  async ({containerConcurrency, scenarioImageCacheSize}) => {
+    const buildImage = vi.mocked(buildScenarioImage).getMockImplementation()!
+    vi.mocked(buildScenarioImage).mockImplementation(async options => {
+      // Finish builds out of order.
+      await new Promise(resolve => setTimeout(resolve, options.scenario.id === 'a' ? 5 : 0))
+      return await buildImage(options)
+    })
+    vi.mocked(runTrial).mockImplementation(async () => {
+      await new Promise(resolve => setTimeout(resolve, 1))
+      return {} as Awaited<ReturnType<typeof runTrial>>
+    })
+    const trials = ['a', 'b', 'c', 'a', 'b', 'd', 'c', 'a'].map((scenario, index) => {
+      return createScenarioTrial(`${scenario}-${index}`, scenario)
+    })
+
+    const {results} = await runTestPlan(trials, containerConcurrency, VirtualHost.create(), scenarioImageCacheSize)
+
+    expect(
+      results.map(({trial}) => {
+        return trial.id
+      }),
+    ).toEqual(
+      trials.map(trial => {
+        return trial.id
+      }),
+    )
+  },
+)
+
+test('runPlan releases a scenario image when sandbox creation fails', async () => {
+  const failure = new Error('Failed to create sandbox')
+  const host = VirtualHost.create()
+  const createSandbox = host.createSandbox.bind(host)
+  vi.spyOn(host, 'createSandbox').mockImplementation(async options => {
+    if (options?.dockerImage?.tagName === 'agent-eval/scenarios/a:test') {
+      throw failure
+    }
+
+    return await createSandbox(options)
+  })
+
+  await expect(
+    runTestPlan([createScenarioTrial('a-1', 'a'), createScenarioTrial('b-1', 'b')], 1, host, 1),
+  ).rejects.toBe(failure)
+
+  expect(removeScenarioImage).toHaveBeenCalledWith({tagName: 'agent-eval/scenarios/a:test'})
+  expect(runTrial).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({trial: expect.objectContaining({id: 'b-1'})}),
+  )
 })
 
 test('runPlan reclaims idle run images before retrying an out-of-space image build', async () => {
@@ -499,14 +610,10 @@ test('runPlan shares concurrent scenario image builds after cache capacity waits
     await Promise.all(['a-1', 'b-1'].map(id => trialStarted.get(id)!.promise))
 
     trialReleases.get('a-1')!.resolve()
-    await trialStarted.get('c-1')!.promise
+    await Promise.all([trialStarted.get('c-1')!.promise, removalStarted.get('a')!.promise])
 
     trialReleases.get('b-1')!.resolve()
-    await removalStarted.get('a')!.promise
-
     trialReleases.get('c-1')!.resolve()
-    await removalStarted.get('b')!.promise
-
     removalReleases.get('a')!.resolve()
     removalReleases.get('b')!.resolve()
 

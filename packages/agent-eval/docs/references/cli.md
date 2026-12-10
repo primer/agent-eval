@@ -82,8 +82,9 @@ Concurrency values must be positive integers. Copilot concurrency limits active
 sessions; container concurrency limits active trial containers. Both apply per
 process, so sharding multiplies the aggregate limits. The scenario image cache
 size limits how many scenario images are retained at once; it defaults to
-container concurrency plus one. All three values must be positive integers.
-Start small.
+container concurrency plus one. Images build before trials take a container,
+so a cache size above container concurrency lets the next images build while
+trials run. All three values must be positive integers. Start small.
 
 `--runner` accepts `copilot-cli` or `copilot-sdk`. It selects the backend for a
 standalone scenario run (default: `copilot-cli`) and filters trials in an existing

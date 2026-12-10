@@ -30,9 +30,13 @@ agent-eval repository, use `packages/agent-eval/docs/AGENTS.md`.
   and effort for comparisons. If visual evidence is necessary, arrange it
   before judging; automatic walkthrough capture runs later.
 - Declare private grader inputs in its `files`. Keep grading criteria out of
-  the implementation prompt beyond the user's genuine requirements. Do not
-  condition the score on a treatment name, library choice, or exact wording
-  unless the task itself requires it.
+  the implementation prompt beyond the user's genuine requirements. Never
+  score based on the treatment name. Require exact wording only when the task
+  calls for it.
+- Grade a specific library choice only when that choice is part of the
+  evaluation target. For example, a discovery scenario can ask for an icon
+  without naming a library, then check actual use of the expected library in
+  the private grader.
 
 **Example:** For a project search scenario, a runtime check can establish
 whether a failed request renders a state distinct from an empty result. If the

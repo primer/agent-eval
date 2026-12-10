@@ -395,7 +395,7 @@ async function removeContainer(container: RunningContainer) {
 async function removeImage(image: ImageBuild): Promise<void> {
   try {
     const removal = ImageRemovalSchema.parse(await docker.getImage(image.tagName).remove())
-    info(
+    debug(
       {
         image: image.tagName,
         ...removal,
@@ -406,7 +406,7 @@ async function removeImage(image: ImageBuild): Promise<void> {
     if (!isDockerNotFoundError(error)) {
       throw error
     }
-    info({image: image.tagName}, 'Docker image was already removed')
+    debug({image: image.tagName}, 'Docker image was already removed')
   } finally {
     await logDockerDiskUsage(`remove ${image.tagName}`)
   }
@@ -440,7 +440,7 @@ async function pruneRunImages(run: string): Promise<void> {
 async function logDockerDiskUsage(operation: string): Promise<void> {
   try {
     const usage = DockerDiskUsageSchema.parse(await docker.df())
-    info(
+    debug(
       {
         operation,
         ...usage,
@@ -523,7 +523,7 @@ async function logDockerInventory(operation: string): Promise<void> {
       })
       .slice(0, LARGEST_IMAGES_LIMIT)
 
-    info(
+    debug(
       {
         operation,
         images: imageSummaries.length,

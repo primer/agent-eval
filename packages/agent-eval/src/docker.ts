@@ -4,6 +4,7 @@ import tarStream from 'tar-stream'
 import {z} from 'zod'
 import {debug, error as logError, info, warn} from './logger'
 import {createHash} from 'node:crypto'
+import {statfs} from 'node:fs/promises'
 
 const docker = new Docker()
 
@@ -47,6 +48,138 @@ const DockerDiskUsageSchema = z.union([
     })),
 ])
 
+const DockerInfoSchema = z
+  .object({
+    DockerRootDir: z.string().min(1).catch('/'),
+  })
+  .passthrough()
+
+const ImageRemovalSchema = z
+  .array(
+    z
+      .object({
+        Untagged: z.string().optional(),
+        Deleted: z.string().optional(),
+      })
+      .passthrough(),
+  )
+  .catch([])
+  .transform(entries => {
+    return {
+      untagged: entries.filter(entry => {
+        return entry.Untagged !== undefined
+      }).length,
+      deleted: entries.filter(entry => {
+        return entry.Deleted !== undefined
+      }).length,
+    }
+  })
+
+const ImageSizeSchema = z
+  .object({
+    Id: z.string(),
+    Size: z.number().default(0),
+    // Docker reports -1 when it has not calculated the shared size
+    SharedSize: z.number().default(-1),
+    Containers: z.number().default(-1),
+  })
+  .passthrough()
+
+const ImageSummarySchema = ImageSizeSchema.extend({
+  RepoTags: z
+    .array(z.string())
+    .nullish()
+    .transform(tags => {
+      return (tags ?? []).filter(tag => {
+        return tag !== '<none>:<none>'
+      })
+    }),
+  Labels: z
+    .record(z.string(), z.string())
+    .nullish()
+    .transform(labels => {
+      return labels ?? {}
+    }),
+  Created: z.number().default(0),
+})
+
+const ContainerSummarySchema = z
+  .object({
+    Id: z.string(),
+    Image: z.string().default(''),
+    State: z.string().default(''),
+    Status: z.string().default(''),
+  })
+  .passthrough()
+  .transform(container => {
+    return {
+      id: container.Id.slice(0, 12),
+      image: container.Image,
+      state: container.State,
+      status: container.Status,
+    }
+  })
+
+type DockerBuildCacheInventory = {
+  buildCache: number
+  buildCacheBytes: number
+  buildCacheInUse?: number
+}
+
+const DockerInventoryUsageSchema = z
+  .object({
+    Images: z
+      .array(ImageSizeSchema)
+      .nullish()
+      .transform(images => {
+        return images ?? []
+      }),
+    BuildCache: z
+      .array(
+        z
+          .object({
+            Size: z.number().default(0),
+            InUse: z.boolean().default(false),
+          })
+          .passthrough(),
+      )
+      .nullish(),
+    BuildCacheUsage: z
+      .object({
+        TotalCount: z.number().default(0),
+        TotalSize: z.number().default(0),
+      })
+      .passthrough()
+      .nullish(),
+  })
+  .passthrough()
+  .transform(usage => {
+    let buildCache: DockerBuildCacheInventory = {
+      buildCache: usage.BuildCacheUsage?.TotalCount ?? 0,
+      buildCacheBytes: usage.BuildCacheUsage?.TotalSize ?? 0,
+    }
+    if (usage.BuildCache) {
+      buildCache = {
+        buildCache: usage.BuildCache.length,
+        buildCacheInUse: usage.BuildCache.filter(entry => {
+          return entry.InUse
+        }).length,
+        buildCacheBytes: usage.BuildCache.reduce((total, entry) => {
+          return total + entry.Size
+        }, 0),
+      }
+    }
+
+    return {
+      imageSizes: new Map(
+        usage.Images.map(image => {
+          return [image.Id, image]
+        }),
+      ),
+      buildCache,
+    }
+  })
+
 const IMAGE_BUILD: unique symbol = Symbol('IMAGE_BUILD')
 type ImageBuild = {
   tagName: string
@@ -62,6 +195,7 @@ type BuildProgressEvent = {
 }
 
 async function buildImage(context: NodeJS.ReadableStream, options: ImageBuildOptions): Promise<ImageBuild> {
+  await logDockerBaselineInventory()
   try {
     const stream = await docker.buildImage(context, {
       ...options,
@@ -260,11 +394,19 @@ async function removeContainer(container: RunningContainer) {
 
 async function removeImage(image: ImageBuild): Promise<void> {
   try {
-    await docker.getImage(image.tagName).remove()
+    const removal = ImageRemovalSchema.parse(await docker.getImage(image.tagName).remove())
+    debug(
+      {
+        image: image.tagName,
+        ...removal,
+      },
+      'Removed Docker image',
+    )
   } catch (error) {
     if (!isDockerNotFoundError(error)) {
       throw error
     }
+    debug({image: image.tagName}, 'Docker image was already removed')
   } finally {
     await logDockerDiskUsage(`remove ${image.tagName}`)
   }
@@ -292,20 +434,112 @@ async function pruneRunImages(run: string): Promise<void> {
   )
 
   await logDockerDiskUsage(`prune run ${run}`)
+  await logDockerInventory(`prune run ${run}`)
 }
 
 async function logDockerDiskUsage(operation: string): Promise<void> {
   try {
     const usage = DockerDiskUsageSchema.parse(await docker.df())
-    info(
+    debug(
       {
         operation,
         ...usage,
+        ...(await getDockerFilesystemUsage()),
       },
       'Docker disk usage',
     )
   } catch (err) {
     warn({err, operation}, 'Failed to read Docker disk usage')
+  }
+}
+
+type DockerFilesystemUsage = {
+  freeBytes?: number
+  totalBytes?: number
+}
+
+let dockerRootDir: string | undefined
+
+async function getDockerFilesystemUsage(): Promise<DockerFilesystemUsage> {
+  try {
+    dockerRootDir ??= DockerInfoSchema.parse(await docker.info()).DockerRootDir
+    // The Docker data root may only exist inside a VM, such as Docker Desktop
+    const stats = await statfs(dockerRootDir).catch(() => {
+      return statfs('/')
+    })
+    const blockSize = stats.frsize || stats.bsize
+    return {
+      freeBytes: stats.bavail * blockSize,
+      totalBytes: stats.blocks * blockSize,
+    }
+  } catch (err) {
+    warn({err}, 'Failed to read Docker filesystem usage')
+    return {}
+  }
+}
+
+let baselineInventory: Promise<void> | undefined
+
+function logDockerBaselineInventory(): Promise<void> {
+  baselineInventory ??= logDockerInventory('baseline')
+  return baselineInventory
+}
+
+const LARGEST_IMAGES_LIMIT = 15
+
+async function logDockerInventory(operation: string): Promise<void> {
+  try {
+    const [images, containers, usage] = await Promise.all([
+      docker.listImages({all: true}),
+      docker.listContainers({all: true}),
+      docker.df(),
+    ])
+    const imageSummaries = z.array(ImageSummarySchema).parse(images)
+    const containerSummaries = z.array(ContainerSummarySchema).parse(containers)
+    const {imageSizes, buildCache} = DockerInventoryUsageSchema.parse(usage)
+
+    const imagesByRun: Record<string, number> = {}
+    for (const image of imageSummaries) {
+      const run = image.Labels[RUN_IMAGE_LABEL] ?? 'none'
+      imagesByRun[run] = (imagesByRun[run] ?? 0) + 1
+    }
+
+    const largestImages = imageSummaries
+      .map(image => {
+        // `docker system df` calculates shared sizes that the image list omits
+        const sizes = imageSizes.get(image.Id) ?? image
+        return {
+          id: image.Id.replace(/^sha256:/, '').slice(0, 12),
+          tags: image.RepoTags,
+          run: image.Labels[RUN_IMAGE_LABEL],
+          created: image.Created,
+          size: sizes.Size,
+          uniqueSize: sizes.SharedSize >= 0 ? sizes.Size - sizes.SharedSize : undefined,
+          containers: sizes.Containers,
+        }
+      })
+      .toSorted((a, b) => {
+        return (b.uniqueSize ?? b.size) - (a.uniqueSize ?? a.size)
+      })
+      .slice(0, LARGEST_IMAGES_LIMIT)
+
+    debug(
+      {
+        operation,
+        images: imageSummaries.length,
+        untaggedImages: imageSummaries.filter(image => {
+          return image.RepoTags.length === 0
+        }).length,
+        imagesByRun,
+        largestImages,
+        containers: containerSummaries,
+        ...buildCache,
+        ...(await getDockerFilesystemUsage()),
+      },
+      'Docker inventory',
+    )
+  } catch (err) {
+    warn({err, operation}, 'Failed to read Docker inventory')
   }
 }
 
@@ -466,5 +700,6 @@ export {
   getImageTag,
   getImageReference,
   isDockerOutOfSpaceError,
+  logDockerInventory,
 }
 export type {ImageBuild, RunningContainer}

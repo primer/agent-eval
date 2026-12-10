@@ -5,13 +5,14 @@ import {runPlan, selectPlanTrials} from './plan'
 import {buildScenarioImage, removeScenarioImage, type Scenario} from './scenario/scenario'
 import {runTrial} from './trial/run'
 import type {Trial} from './trial/trial'
-import {pruneRunImages} from './docker'
+import {logDockerInventory, pruneRunImages} from './docker'
 
 vi.mock('./docker', async importOriginal => {
   const original = await importOriginal<typeof import('./docker')>()
   return {
     ...original,
     pruneRunImages: vi.fn(async () => {}),
+    logDockerInventory: vi.fn(async () => {}),
   }
 })
 
@@ -418,6 +419,7 @@ test('runPlan reclaims idle run images before retrying an out-of-space image bui
   expect(events.indexOf('remove agent-eval/scenarios/a:test')).toBeLessThan(events.indexOf('build b'))
   expect(events.filter(event => event === 'failed build b')).toHaveLength(1)
   expect(pruneRunImages).toHaveBeenCalledTimes(2)
+  expect(logDockerInventory).toHaveBeenCalledExactlyOnceWith('out of space')
 })
 
 test('runPlan does not repeat an out-of-space image build after recovery fails', async () => {

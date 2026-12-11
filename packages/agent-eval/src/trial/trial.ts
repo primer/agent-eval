@@ -3,6 +3,7 @@ import {CopilotRunnerSchema} from '../copilot-runner'
 import {ScenarioSchema} from '../scenario/scenario'
 import {ModelVariantSchema} from '../model'
 import {TreatmentSchema, TreatmentSetupSchema} from '../treatment'
+import {TrialAttemptSchema} from './attempt'
 // import type {Host} from '../host'
 // import type Queue from 'p-queue'
 // import type {Sandbox} from '../sandbox'
@@ -10,6 +11,7 @@ import {TreatmentSchema, TreatmentSetupSchema} from '../treatment'
 //
 const TrialSchema = z.object({
   id: z.string(),
+  attempt: z.optional(TrialAttemptSchema),
   scenario: ScenarioSchema,
   treatment: TreatmentSchema,
   model: ModelVariantSchema,

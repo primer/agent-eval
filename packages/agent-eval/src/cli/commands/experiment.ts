@@ -12,6 +12,7 @@ import {createExperimentPlan, createExperimentPlanManifest, parseExperimentPlanM
 import {DefaultHost as host} from '../../host'
 import {debug, info} from '../../logger'
 import {createPlanFromManifest, selectPlanTrials, runPlan} from '../../plan'
+import {createAttemptReport} from '../../report/attempts'
 import {parseShard} from '../../shard'
 import {
   benchmarksOption,
@@ -59,6 +60,7 @@ const experimentCommand = defineCommand({
           }),
           outputDirectory,
         })
+        const attemptReport = createAttemptReport(output)
         await writeExperimentOutput({
           output,
           outputPath,
@@ -70,6 +72,9 @@ const experimentCommand = defineCommand({
         }
 
         info('Successfully merged experiment results into: %s', path.relative(process.cwd(), outputPath))
+        if (attemptReport) {
+          process.stdout.write(`${attemptReport}\n`)
+        }
       },
     }),
     plan: defineCommand({
@@ -219,7 +224,11 @@ const experimentCommand = defineCommand({
             })
             const output = createExperimentOutput({experiment: manifest.experiment, runPlanResult})
             await writeExperimentOutput({output, outputPath})
-            process.stdout.write(`${createExperimentReport({experiment: manifest.experiment, runPlanResult})}\n`)
+            const reports = [
+              createExperimentReport({experiment: manifest.experiment, runPlanResult}),
+              createAttemptReport(output),
+            ]
+            process.stdout.write(`${reports.filter(Boolean).join('\n\n')}\n`)
           },
         }),
       },
@@ -293,7 +302,8 @@ const experimentCommand = defineCommand({
           output,
           outputPath,
         })
-        process.stdout.write(`${createExperimentReport({experiment, runPlanResult})}\n`)
+        const reports = [createExperimentReport({experiment, runPlanResult}), createAttemptReport(output)]
+        process.stdout.write(`${reports.filter(Boolean).join('\n\n')}\n`)
       },
     }),
   },

@@ -9,6 +9,7 @@ import type {RunPlanResult} from '../plan'
 import {resolveTrialArtifactsPath} from '../result-path'
 import {ScenarioSchema} from '../scenario/scenario'
 import {TreatmentSchema} from '../treatment'
+import {TrialAttemptSchema} from '../trial/attempt'
 import {
   TrialAgentSchema,
   TrialArtifactsSchema,
@@ -22,6 +23,7 @@ import type {ExperimentTrial} from './plan'
 const ExperimentTrialOutputSchema = z.object({
   agent: TrialAgentSchema,
   artifacts: TrialArtifactsSchema,
+  attempt: z.optional(TrialAttemptSchema),
   capabilityId: z.optional(z.string()),
   checks: z._default(TrialChecksSchema, []),
   id: z.string(),
@@ -235,6 +237,7 @@ function createExperimentOutput({experiment, runPlanResult}: CreateExperimentOut
     result.trials.set(trial.id, {
       agent: trialResult.agent,
       artifacts: trialResult.artifacts,
+      ...(trial.attempt ? {attempt: trial.attempt} : {}),
       ...(capability ? {capabilityId: capability.id} : {}),
       checks: trialResult.checks,
       id: trial.id,

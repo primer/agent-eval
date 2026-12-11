@@ -1,6 +1,7 @@
 import {expect, expectTypeOf, test} from 'vitest'
 import type {CopilotRunner} from '../copilot-runner'
 import {VirtualHost} from '../host'
+import {createAttemptReport} from '../report/attempts'
 import {RunTrialResultSchema} from '../trial/run'
 import {getExperiment} from './get'
 import {createExperimentPlan} from './plan'
@@ -326,12 +327,12 @@ test('merges compatible experiment shards with repeated metadata and distinct tr
   expect(output.treatments.size).toBe(1)
 })
 
-test('preserves benchmark capabilities and trial membership through writing and merging shards', async () => {
+test('preserves benchmark capabilities and attempt groups through writing and merging shards', async () => {
   const host = VirtualHost.create({
     '/experiments/example.ts':
-      'export default {name: "Example", description: "Compare a benchmark", models: ["gpt-5.5"], benchmark: "example", treatments: []}',
+      'export default {name: "Example", description: "Compare a benchmark", models: ["gpt-5.5"], benchmark: "example", treatments: [], attempts: 2}',
     '/benchmarks/example.ts':
-      'export default {name: "Example", description: "Shared scenarios", models: ["gpt-5.5"], capabilities: [{name: "Components", scenarios: ["example"]}, {name: "Layout", scenarios: ["example"]}]}',
+      'export default {name: "Example", description: "Shared scenarios", models: ["gpt-5.5"], capabilities: [{name: "Components", scenarios: ["example"]}, {name: "Layout", scenarios: ["example"]}], attempts: 3}',
     '/scenarios/example/package.json': '{}',
     '/scenarios/example/scenario.config.ts': 'export default {prompt: "Build a page"}',
   })
@@ -349,6 +350,15 @@ test('preserves benchmark capabilities and trial membership through writing and 
       result: RunTrialResultSchema.parse({
         ...trial,
         trial: entry,
+        checks: [
+          {
+            check: {name: 'correctness', files: []},
+            result: {
+              type: 'outcomes',
+              outcomes: [{type: 'outcome', status: entry.attempt?.index === 1 ? 'passed' : 'failed'}],
+            },
+          },
+        ],
         artifacts: {
           ...trial.artifacts,
           directory: `/results/artifacts/${entry.id}`,
@@ -358,11 +368,12 @@ test('preserves benchmark capabilities and trial membership through writing and 
   })
   const expected = createExperimentOutput({experiment, runPlanResult: {results}})
 
-  for (const [index, shard] of [results.slice(0, 2), results.slice(2)].entries()) {
+  for (const index of [1, 2]) {
+    const shard = results.filter(({trial}) => trial.attempt?.index === index)
     await writeExperimentOutput({
       host,
       output: createExperimentOutput({experiment, runPlanResult: {results: shard}}),
-      outputPath: `/results/output-${index + 1}.json`,
+      outputPath: `/results/output-${index}.json`,
     })
   }
   const files = await listExperimentOutputFiles({host, outputDirectory: '/results'})
@@ -375,6 +386,15 @@ test('preserves benchmark capabilities and trial membership through writing and 
   })
 
   expect(merged).toEqual(expected)
+  expect(createAttemptReport(merged)).toMatch(/2\/2\s+2\s+1\s+2\s+100\.0%\s+25\.0%/)
+  const groups = Map.groupBy(merged.trials.values(), trial => trial.attempt?.groupId)
+  expect(groups.size).toBe(4)
+  for (const trials of groups.values()) {
+    expect(trials.map(trial => trial.attempt?.index).sort()).toEqual([1, 2])
+    expect(trials.map(trial => trial.attempt?.total)).toEqual([2, 2])
+    expect(trials[0].capabilityId).toBe(trials[1].capabilityId)
+    expect(trials[0].treatmentId).toBe(trials[1].treatmentId)
+  }
   expect(
     [...merged.capabilities.values()]
       .map(capability => {

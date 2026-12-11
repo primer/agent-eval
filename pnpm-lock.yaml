@@ -251,11 +251,11 @@ importers:
         specifier: ^11.10.0
         version: 11.10.0
       '@primer/react':
-        specifier: ^38.47.0
-        version: 38.47.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-is@19.3.1)(react@19.3.1)
+        specifier: ^38.48.0
+        version: 38.48.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-is@19.3.1)(react@19.3.1)
       '@primer/tailwind-config':
-        specifier: ^1.0.0
-        version: 1.0.0(tailwindcss@4.3.3)
+        specifier: ^1.0.1
+        version: 1.0.1(tailwindcss@4.3.3)
       '@tailwindcss/postcss':
         specifier: ^4.3.5
         version: 4.3.5
@@ -564,8 +564,8 @@ importers:
   scenarios/003-agent-uses-form-from-primer:
     dependencies:
       '@primer/react':
-        specifier: ^38.47.0
-        version: 38.47.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-is@19.3.1)(react@19.3.1)
+        specifier: ^38.48.0
+        version: 38.48.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-is@19.3.1)(react@19.3.1)
       next:
         specifier: ^16
         version: 16.4.6(@playwright/test@1.65.1)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -681,11 +681,11 @@ importers:
         specifier: ^11.10.0
         version: 11.10.0
       '@primer/react':
-        specifier: ^38.47.0
-        version: 38.47.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-is@19.3.1)(react@19.3.1)
+        specifier: ^38.48.0
+        version: 38.48.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-is@19.3.1)(react@19.3.1)
       '@primer/tailwind-config':
-        specifier: ^1.0.0
-        version: 1.0.0(tailwindcss@4.3.3)
+        specifier: ^1.0.1
+        version: 1.0.1(tailwindcss@4.3.3)
       next:
         specifier: ^16.4.6
         version: 16.4.6(@playwright/test@1.65.1)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1546,8 +1546,8 @@ packages:
   '@primer/primitives@11.10.0':
     resolution: {integrity: sha512-ihZxIst4Izry284StKFjpbYvX6R/IBFTLu+qiuAmR93PsKF2hdjoabhSYwKI8iCxOUx94jVP55bI3NoY7STjYQ==}
 
-  '@primer/react@38.47.0':
-    resolution: {integrity: sha512-UsEjfKaCReJOUgXiR3Wq+hlqSXP8CQR2q0Hp0TP3Inw9hK9HOucnwx9s57XCteFemFY53MHb8GgC7KCK+j++6A==}
+  '@primer/react@38.48.0':
+    resolution: {integrity: sha512-6+Co9WGKsmp68HfDNg9lEI31NbhiYGtCUz9HKG/OJSnhstjJRnBfYGDUR5GB5rLRQZvl5AfMsdT8Lkki/aIZPw==}
     engines: {node: '>=12', npm: '>=7'}
     peerDependencies:
       '@types/react': 18.x || 19.x
@@ -1564,10 +1564,10 @@ packages:
       '@types/react-is':
         optional: true
 
-  '@primer/tailwind-config@1.0.0':
-    resolution: {integrity: sha512-kgYy92+LNZINnnNtGJx5BfI+Hu8fMEFYRNkYicRCLyAH38kB3Pbfq43fkg0qJIlT3gAGipi7I+IzUqsFaU1zOg==}
+  '@primer/tailwind-config@1.0.1':
+    resolution: {integrity: sha512-z5uq4agVJkVnD+cWJegircPmHkbEdXrMm9HoukDDCPIL3fUvf5Abdb7IUL1QQFF/N5cHGux/BF7/tVddmRCOMQ==}
     peerDependencies:
-      tailwindcss: ^4.2.2
+      tailwindcss: ^4.3.5
 
   '@protobufjs/aspromise@1.1.2':
     resolution: {integrity: sha512-j+gKExEuLmKwvz3OgROXtrJ2UG2x8Ch2YZUxahh+s1F2HZ+wAceUNLkvy6zKCPVRkU++ZWQrdxsUeQXmcg4uoQ==}
@@ -2660,6 +2660,7 @@ packages:
   dts-resolver@3.0.0:
     resolution: {integrity: sha512-1T1f+z+4tl9XD+m+0HBgWoL/nm0bOIffyWaUuUSBlFg/86IWvfx+wjNaO/ybU0AJzG9/Mi5hBUgGV6zCmWEN7Q==}
     engines: {node: ^22.18.0 || >=24.0.0}
+    deprecated: 'Deprecated: oxc-resolver now has a built-in .d.ts resolver. Use ResolverFactory#resolveDtsSync from oxc-resolver >= 11.25.0 instead. See https://github.com/sxzz/dts-resolver#migration'
     peerDependencies:
       oxc-resolver: '>=11.0.0'
     peerDependenciesMeta:
@@ -5226,7 +5227,7 @@ snapshots:
 
   '@primer/primitives@11.10.0': {}
 
-  '@primer/react@38.47.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-is@19.3.1)(react@19.3.1)':
+  '@primer/react@38.48.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-is@19.3.1)(react@19.3.1)':
     dependencies:
       '@github/mini-throttle': 2.1.1
       '@github/relative-time-element': 5.3.0
@@ -5251,7 +5252,7 @@ snapshots:
       '@types/react': 19.3.3
       '@types/react-dom': 19.3.0(@types/react@19.3.3)
 
-  '@primer/tailwind-config@1.0.0(tailwindcss@4.3.3)':
+  '@primer/tailwind-config@1.0.1(tailwindcss@4.3.3)':
     dependencies:
       tailwindcss: 4.3.3
 

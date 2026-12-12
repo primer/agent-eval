@@ -113,6 +113,10 @@ const models = [
     name: 'gpt-6.2-sol',
     reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'],
   },
+  {
+    name: 'gpt-6.3-astra',
+    reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+  },
 ] as const
 
 const reasoningEffortsByModel = new Map<string, ReadonlySet<string>>(
@@ -265,6 +269,10 @@ const ModelVariantConfigSchema = z.union([
   z.object({
     name: z.literal(models[27].name),
     reasoningEfforts: z.optional(z.array(z.enum(models[27].reasoningEfforts))),
+  }),
+  z.object({
+    name: z.literal(models[28].name),
+    reasoningEfforts: z.optional(z.array(z.enum(models[28].reasoningEfforts))),
   }),
 ])
 

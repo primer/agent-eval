@@ -23,6 +23,9 @@ do not assume arbitrary Copilot model names are accepted.
 Claude Fable 5.2 uses `claude-fable-5.2` and supports `low`, `medium`, `high`,
 `xhigh`, and `max` reasoning efforts.
 
+GPT-6.3 Astra uses `gpt-6.3-astra` and supports `low`, `medium`, `high`,
+`xhigh`, and `max` reasoning efforts.
+
 Use `fusion` for [Copilot Fusion](https://docs.github.com/en/copilot/concepts/models/copilot-fusion),
 which selects models dynamically. Its `reasoningEfforts` are Fusion tiers:
 `standard`, `high`, and `max`. The default is `standard`; a judge's singular

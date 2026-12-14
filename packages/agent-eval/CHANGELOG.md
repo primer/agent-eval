@@ -1,5 +1,11 @@
 # @primer/agent-eval
 
+## 0.24.0
+
+### Minor Changes
+
+- 814ad11: Add support for `gpt-6.3-astra` in benchmarks, experiments, and judges, with `low`, `medium`, `high`, `xhigh`, and `max` reasoning efforts.
+
 ## 0.23.0
 
 ### Minor Changes

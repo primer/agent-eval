@@ -2,9 +2,12 @@ import path from 'node:path'
 import Queue from 'p-queue'
 import pino from 'pino'
 import {expect, test, vi} from 'vitest'
+import {parseCheckConfig} from '../check'
 import {VirtualHost} from '../host'
+import {parseJudgeConfig} from '../judge'
 import {withLogger} from '../logger'
-import {AGENTS_DIR, COPILOT_DIR, SKILLS_DIR, VirtualSandbox, type Sandbox} from '../sandbox'
+import {AGENTS_DIR, CONTAINER_WORKDIR, COPILOT_DIR, SKILLS_DIR, VirtualSandbox, type Sandbox} from '../sandbox'
+import {defineConfig} from '../scenario/config'
 import {ControlTreatment} from '../treatment'
 import {runTrial} from './run'
 import type {Trial} from './trial'
@@ -169,6 +172,85 @@ test('runTrial preserves failed evaluation data and saves artifacts when walkthr
   await expect(
     fixture.host.fs.promises.readFile(`${result.artifacts.workspaceDirectory}/package.json`, 'utf8'),
   ).resolves.toBe('{}')
+})
+
+test('a check can turn an on-demand judge verdict into a measurement before scenario judges run', async () => {
+  const fixture = await createLifecycleFixture()
+  await using sandbox = fixture.sandbox
+  const rubric = {
+    name: 'Search feedback',
+    scores: [{value: 1, description: 'Clear feedback'}],
+  }
+  const report = {
+    score: 1,
+    rationale: 'The label identifies the input.',
+    findings: [{filepath: 'search.ts', snippet: 'Search projects', explanation: 'A clear label'}],
+  }
+  const reportPaths: string[] = []
+  const command = fixture.runCommand.getMockImplementation()!
+  fixture.runCommand.mockImplementation(async (...call) => {
+    const [name, args = []] = call
+    if (args.includes('--usage-output-file')) {
+      const prompt = args[args.indexOf('--prompt') + 1]!
+      const reportPath = prompt.match(/## Report file\n\n"([^"]+)"/)?.[1]
+      if (reportPath) {
+        expect(fixture.copilotQueue.pending).toBe(1)
+        expect(args[args.indexOf('--model') + 1]).toBe('gpt-5.5')
+        const score = reportPaths.length === 1 ? 2 : report.score
+        reportPaths.push(reportPath)
+        await sandbox.writeFile(reportPath, JSON.stringify({...report, score}))
+      }
+    }
+    if (name === 'rm' && reportPaths.includes(args.at(-1)!)) {
+      await fixture.host.fs.promises.unlink(path.join(CONTAINER_WORKDIR, args.at(-1)!))
+    }
+    return command(...call)
+  })
+  const model = fixture.trial.model
+  const config = defineConfig({
+    prompt: fixture.trial.scenario.prompt,
+    checks: [
+      {
+        name: 'feedback score',
+        async run({runJudge}) {
+          expect(reportPaths).toHaveLength(0)
+          const verdict = await runJudge({...rubric, model})
+          expect(verdict).toEqual({type: 'result', ...report})
+          await expect(sandbox.exists(reportPaths[0]!)).resolves.toBe(false)
+          const invalidVerdict = await runJudge({...rubric, model})
+          if (verdict.type !== 'result' || invalidVerdict.type !== 'error') {
+            throw new Error('Expected a valid verdict followed by an invalid score')
+          }
+          return {
+            measurements: [
+              {type: 'measurement', value: verdict.score, annotations: [{message: verdict.rationale}]},
+              {type: 'error', message: invalidVerdict.message},
+            ],
+          }
+        },
+      },
+    ],
+  })
+  fixture.trial.scenario.checks = [
+    await parseCheckConfig(fixture.host, fixture.trial.scenario.directory, config.checks[0]),
+  ]
+  fixture.trial.scenario.judges = [
+    await parseJudgeConfig(fixture.host, fixture.trial.scenario.directory, {...rubric, model}),
+  ]
+
+  const result = await runTrial({...fixture, sandbox})
+
+  expect(result.checks.map(check => check.result)).toEqual([
+    {
+      type: 'measurements',
+      measurements: [
+        {type: 'measurement', value: 1, annotations: [{message: report.rationale}]},
+        {type: 'error', message: 'Judge "Search feedback" returned an unconfigured score: 2', annotations: []},
+      ],
+    },
+  ])
+  expect(result.judges.map(judge => judge.result)).toEqual([{type: 'result', ...report}])
+  expect(new Set(reportPaths).size).toBe(3)
 })
 
 test.each([

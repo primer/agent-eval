@@ -15,7 +15,8 @@ not a prerequisite for every operation.
 | Establish a capability baseline                             | [Benchmarks](references/benchmarks.md), [capabilities](references/capabilities.md)                              |
 | Compare instructions, skills, agents, MCP, or plugins       | [Experiments](references/experiments.md), [treatments](references/treatments.md)                                |
 | Create a task, starting workspace, or custom image          | [Scenarios](references/scenarios.md)                                                                            |
-| Add deterministic grading or a subjective rubric            | [Checks](references/checks.md) or [judges](references/judges.md)                                                |
+| Add deterministic grading or use a rubric in a check        | [Checks](references/checks.md)                                                                                  |
+| Report a standalone model verdict                           | [Judges](references/judges.md)                                                                                  |
 | Select models, effort, or execution backends                | [Models and runners](references/models-and-runners.md)                                                          |
 | Install resources, search files, or run commands in a trial | [Sandbox](references/sandbox.md)                                                                                |
 | Inspect a run matrix, shard, or merge                       | [Plans](references/plans.md)                                                                                    |

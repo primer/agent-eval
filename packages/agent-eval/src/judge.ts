@@ -31,6 +31,12 @@ const JudgeConfigSchema = z.object({
 
 type JudgeConfig = z.infer<typeof JudgeConfigSchema>
 
+const CheckJudgeConfigSchema = z.extend(z.omit(JudgeConfigSchema, {files: true}), {
+  files: z.optional(z.never()),
+})
+
+type CheckJudgeConfig = z.input<typeof CheckJudgeConfigSchema>
+
 const JudgeSchema = z.extend(z.omit(JudgeConfigSchema, {files: true}), {
   files: z.array(
     z.object({
@@ -41,6 +47,11 @@ const JudgeSchema = z.extend(z.omit(JudgeConfigSchema, {files: true}), {
 })
 
 type Judge = z.infer<typeof JudgeSchema>
+
+function parseCheckJudgeConfig(input: unknown): Judge {
+  const config = CheckJudgeConfigSchema.parse(input)
+  return {...config, files: []}
+}
 
 async function parseJudgeConfig(host: Host, directory: string, json: unknown): Promise<Judge> {
   const schema = z.extend(
@@ -227,7 +238,7 @@ Write a single JSON object matching the supplied result schema to the specified 
 
 Use a file-writing tool to create the report; printing JSON in your final response is not sufficient. Read the saved file back and check that it is valid JSON, matches the schema, and uses a configured score. Correct any report errors before finishing. If you cannot write or verify the report, explicitly report the failure rather than claim completion.`
 
-function getJudgePrompt(judge: Judge): string {
+function getJudgePrompt(judge: Judge, reportPath = getJudgeReportFilename(judge)): string {
   const files = judge.files.map(file => file.relativePath)
   return [
     preamble,
@@ -248,7 +259,7 @@ function getJudgePrompt(judge: Judge): string {
       2,
     )}`,
     '## Report file',
-    JSON.stringify(getJudgeReportFilename(judge)),
+    JSON.stringify(reportPath),
     '## Result JSON Schema',
     JSON.stringify(z.toJSONSchema(JudgeReportSchema), null, 2),
   ].join('\n\n')
@@ -261,6 +272,7 @@ function getJudgeReportFilename(judge: Judge): string {
 
 export {
   JudgeConfigSchema,
+  parseCheckJudgeConfig,
   parseJudgeConfig,
   JudgeSchema,
   JudgeReportSchema,
@@ -271,4 +283,4 @@ export {
   getJudgePrompt,
   getJudgeReportFilename,
 }
-export type {JudgeConfig, Judge, JudgeResult, JudgeOutput}
+export type {CheckJudgeConfig, JudgeConfig, Judge, JudgeResult, JudgeOutput}

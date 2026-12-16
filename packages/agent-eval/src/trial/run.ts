@@ -22,7 +22,9 @@ import {
   getJudgePrompt,
   getJudgeReportFilename,
   JudgeOutputSchema,
+  parseCheckJudgeConfig,
   parseJudgeReport,
+  type Judge,
   type JudgeOutput,
   type JudgeResult,
 } from '../judge'
@@ -97,6 +99,8 @@ async function runTrial({
   })
 
   const {results: checks} = await verifyStage.run({
+    copilotQueue,
+    copilotToken,
     sandbox,
     trial,
   })
@@ -204,14 +208,10 @@ const taskStage = {
   },
 }
 
-type VerifyStageOptions = {
-  sandbox: Sandbox
-  trial: Trial
-}
-
 const verifyStage = {
   name: 'Verify',
-  async run({sandbox, trial}: VerifyStageOptions) {
+  async run(options: RunStageOptions) {
+    const {sandbox, trial} = options
     info('[%s] Running checks', trial.id)
 
     const results: Array<CheckOutput> = []
@@ -239,6 +239,11 @@ const verifyStage = {
           check: check.name,
         }),
         sandbox,
+        async runJudge(config) {
+          const judge = parseCheckJudgeConfig(config)
+          const {result} = await evaluateJudge(options, judge, `judge-${randomUUID()}-report.json`)
+          return result
+        },
       })
 
       results.push(
@@ -268,16 +273,46 @@ const verifyStage = {
   },
 }
 
-type JudgeStageOptions = {
-  copilotQueue: Queue
-  copilotToken: string
-  sandbox: Sandbox
-  trial: Trial
+async function evaluateJudge(
+  {copilotQueue, copilotToken, sandbox, trial}: RunStageOptions,
+  judge: Judge,
+  reportPath: string,
+): Promise<JudgeOutput> {
+  info('[%s] Running judge: %s', trial.id, judge.name)
+  const model = getJudgeModel(judge, trial)
+  await using report = {
+    path: reportPath,
+    async [Symbol.asyncDispose]() {
+      if (await sandbox.exists(this.path)) {
+        debug('[%s] Cleaning up judge report: %s', trial.id, this.path)
+        await sandbox.runCommand('rm', ['-rf', '--', this.path], {user: NODE_USER})
+      }
+    },
+  }
+  const prompt = getJudgePrompt(judge, report.path)
+  const messages = await copilotQueue.add(async () => {
+    return runCopilotCli({sandbox, prompt, model, copilotToken})
+  })
+  const session = getAgentSession(messages)
+
+  let result: JudgeResult
+  if (await sandbox.exists(report.path)) {
+    result = parseJudgeReport(judge, await sandbox.readFile(report.path))
+    if (result.type === 'error') {
+      warn('[%s] Judge "%s" report is invalid: %s', trial.id, judge.name, result.message)
+    }
+  } else {
+    warn('[%s] Judge "%s" did not write its report: %s', trial.id, judge.name, report.path)
+    result = {type: 'unknown'}
+  }
+
+  return {judge, result, agent: {session}}
 }
 
 const judgeStage = {
   name: 'Judge',
-  async run({copilotQueue, copilotToken, sandbox, trial}: JudgeStageOptions) {
+  async run(options: RunStageOptions) {
+    const {sandbox, trial} = options
     debug('Running judge stage for: %s', trial.id)
 
     const results: Array<JudgeOutput> = []
@@ -291,8 +326,6 @@ const judgeStage = {
     info('[%s] Running judges', trial.id)
 
     for (const judge of trial.scenario.judges) {
-      info('[%s] Running judge: %s', trial.id, judge.name)
-
       for (const file of judge.files) {
         debug('[%s] Copying judge file: %s to %s', trial.id, file.filepath, file.relativePath)
         await sandbox.copy(file.filepath, file.relativePath)
@@ -315,29 +348,7 @@ const judgeStage = {
         )
       }
 
-      const model = getJudgeModel(judge, trial)
-      const prompt = getJudgePrompt(judge)
-      const messages = await copilotQueue.add(async () => {
-        return runCopilotCli({sandbox, prompt, model, copilotToken})
-      })
-      const session = getAgentSession(messages)
-      const judgeReportPath = getJudgeReportFilename(judge)
-
-      let result: JudgeResult
-      if (await sandbox.exists(judgeReportPath)) {
-        result = parseJudgeReport(judge, await sandbox.readFile(judgeReportPath))
-        if (result.type === 'error') {
-          warn('[%s] Judge "%s" report is invalid: %s', trial.id, judge.name, result.message)
-        }
-
-        debug('[%s] Cleaning up judge report: %s', trial.id, judgeReportPath)
-        await sandbox.runCommand('rm', ['-rf', judgeReportPath], {
-          user: NODE_USER,
-        })
-      } else {
-        warn('[%s] Judge "%s" did not write its report: %s', trial.id, judge.name, judgeReportPath)
-        result = {type: 'unknown'}
-      }
+      const output = await evaluateJudge(options, judge, getJudgeReportFilename(judge))
 
       for (const file of judge.files) {
         debug('[%s] Cleaning up judge file: %s', trial.id, file.relativePath)
@@ -346,13 +357,7 @@ const judgeStage = {
         })
       }
 
-      results.push({
-        judge,
-        result,
-        agent: {
-          session,
-        },
-      })
+      results.push(output)
     }
 
     return {

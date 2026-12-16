@@ -4,6 +4,7 @@
 
 - [Contract](#contract), L:19
 - [Direct hooks](#direct-hooks), L:36
+- [On-demand judging](#on-demand-judging), L:36
 - [Return fragments](#return-fragments), L:81
 - [Annotations](#annotations), L:120
 - [Run](#run), L:161
@@ -21,7 +22,7 @@ Use a [judge](judges.md) only for criteria that need model-based judgment.
 | Item            | Rule                                                         |
 | :-------------- | :----------------------------------------------------------- |
 | Location        | Scenario `checks` array                                      |
-| Required fields | `name`, `async run({sandbox, logger})`                       |
+| Required fields | `name`, `async run(context)`                                 |
 | Optional fields | `description`, `files`                                       |
 | Private inputs  | List tests, runner configs, and helpers in `files`           |
 | Return          | One group, or an array of groups with an `id` on every group |
@@ -77,6 +78,46 @@ outcome. Avoid intermediate artifacts when the hook can inspect events directly.
 Throw when evaluation cannot execute; do not substitute passing or empty
 results. An unreadable event log is an evaluation error, while a readable log
 without the required event is a failed outcome.
+
+## On-demand judging
+
+When a check needs a model verdict in addition to deterministic evidence, call
+and await `runJudge` inside `run`. It accepts a [judge rubric](judges.md) with
+`name`, `scores`, and optional `description`, `model`, and `instructions`. For
+private references, list them in the **check's** `files` and refer to their
+workspace paths in the judge instructions. An on-demand rubric cannot declare
+its own `files`.
+
+```ts
+{
+  name: 'search-feedback',
+  async run({runJudge}) {
+    const verdict = await runJudge({
+      name: 'Search feedback',
+      instructions: 'Inspect the search interface for useful empty-state feedback.',
+      scores: [
+        {value: 0, description: 'Feedback is missing or misleading'},
+        {value: 1, description: 'Feedback explains how to recover from no results'},
+      ],
+    })
+
+    return {
+      measurements: [
+        verdict.type === 'result'
+          ? {type: 'measurement', value: verdict.score, annotations: [{message: verdict.rationale}]}
+          : {type: 'error', message: verdict.type === 'error' ? verdict.message : 'Judge report is missing'},
+      ],
+    }
+  },
+}
+```
+
+`runJudge` returns `{type: 'result', score, rationale, findings}` for a valid
+report, `{type: 'error', message}` for an invalid report, or `{type: 'unknown'}`
+when no report is written. Runner failures reject the call. Only what the
+check returns is recorded as a check result; on-demand verdicts are not added
+to the scenario's judge results. The helper is available when the harness
+runs the check as part of a trial.
 
 ## Return fragments
 

@@ -154,7 +154,7 @@ export default defineConfig({
 })
 ```
 
-Judges run after the agent completes the task and return a score with a rationale and findings.
+Scenario-level judges run after checks and return a score with a rationale and findings. If a check needs to combine a rubric verdict with its own evidence, use `await runJudge({name, scores, instructions})` inside `checks[].run`. The check decides how to map the verdict to an outcome or measurement; the on-demand verdict is not listed separately with the scenario-level judges.
 
 Check files and judge reference files must stay inside the scenario directory, including after resolving symlinks. Referenced entries must not themselves be symlinks.
 

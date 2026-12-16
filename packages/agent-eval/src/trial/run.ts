@@ -28,6 +28,7 @@ import {
 } from '../judge'
 import {AgentSessionSchema, getAgentSession} from '../agent'
 import {CheckOutputSchema, type CheckOutput} from '../check'
+import type {Message} from '../copilot-cli'
 
 const TrialWalkthroughSchema = z.discriminatedUnion('type', [
   z.object({type: z.literal('Unavailable')}),
@@ -99,6 +100,7 @@ async function runTrial({
   const {results: checks} = await verifyStage.run({
     sandbox,
     trial,
+    messages: agent.sessions.flatMap(session => session.messages),
   })
 
   const {results: judges} = await judgeStage.run({
@@ -205,13 +207,14 @@ const taskStage = {
 }
 
 type VerifyStageOptions = {
+  messages: Array<Message>
   sandbox: Sandbox
   trial: Trial
 }
 
 const verifyStage = {
   name: 'Verify',
-  async run({sandbox, trial}: VerifyStageOptions) {
+  async run({messages, sandbox, trial}: VerifyStageOptions) {
     info('[%s] Running checks', trial.id)
 
     const results: Array<CheckOutput> = []
@@ -239,6 +242,7 @@ const verifyStage = {
           check: check.name,
         }),
         sandbox,
+        messages,
       })
 
       results.push(

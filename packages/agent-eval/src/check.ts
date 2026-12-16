@@ -1,5 +1,6 @@
 import path from 'node:path'
 import * as z from 'zod/mini'
+import type {Message} from './copilot-cli'
 import {SandboxSchema} from './sandbox'
 import type {Host} from './host'
 import type {Logger} from './logger'
@@ -67,6 +68,7 @@ const CheckRunInputSchema = z.tuple([
   z.object({
     logger: z.custom<Logger>(),
     sandbox: SandboxSchema,
+    messages: z.optional(z.array(z.custom<Message>())),
     stagedFiles: z.optional(CheckFilesSchema),
   }),
 ])

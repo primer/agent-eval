@@ -41,6 +41,9 @@ filtering, and event checks directly in the hook using `sandbox.readFile`,
 process a file. Use `sandbox.runCommand` only when actual execution inside the
 sandbox is needed, such as a build, CLI, or test runner.
 
+Check hooks also receive the agent session's `messages`, which can be inspected
+for event-based criteria without reading or staging an intermediate transcript.
+
 For example, this check grades a task whose target is writing `stable` to
 `release-channel.txt`. It needs no test file or test framework:
 
@@ -69,7 +72,26 @@ For example, this check grades a task whose target is writing `stable` to
 For event checks, inspect the relevant implementation-session events using
 their documented format for the selected runner/version. Filter for the target
 invocation, not a transcript mention, installation, or unrelated session.
-Do not assume event paths or formats are portable across runners.
+`createToolCallCheck` from `@primer/agent-eval/scenario` is a reusable check
+for matching a tool call by name and, optionally, string arguments. To check a
+specific skill invocation, match the `skill` argument:
+
+```ts
+import {createToolCallCheck} from '@primer/agent-eval/scenario'
+
+createToolCallCheck({
+  name: 'feedback-skill',
+  toolName: 'skill',
+  matchArguments: {skill: 'feedback'},
+})
+```
+
+The helper inspects `tool.execution_start` session events. It reports a failed
+outcome when the call is absent; missing session messages are an evaluation
+error. The helper does not establish the quality of the tool or skill's result.
+For other runner-specific event formats or criteria, inspect the relevant
+messages directly. Do not assume event paths or formats are portable across
+runners.
 
 Evidence capture is infrastructure, not an agent-behavior score. Assert the real
 target signal rather than emitting an always-passing "transcript captured"

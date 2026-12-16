@@ -2,9 +2,11 @@ import path from 'node:path'
 import Queue from 'p-queue'
 import pino from 'pino'
 import {expect, test, vi} from 'vitest'
+import {parseCheckConfig} from '../check'
 import {VirtualHost} from '../host'
 import {withLogger} from '../logger'
 import {AGENTS_DIR, COPILOT_DIR, SKILLS_DIR, VirtualSandbox, type Sandbox} from '../sandbox'
+import {createToolCallCheck} from '../scenario/tool-call'
 import {ControlTreatment} from '../treatment'
 import {runTrial} from './run'
 import type {Trial} from './trial'
@@ -169,6 +171,64 @@ test('runTrial preserves failed evaluation data and saves artifacts when walkthr
   await expect(
     fixture.host.fs.promises.readFile(`${result.artifacts.workspaceDirectory}/package.json`, 'utf8'),
   ).resolves.toBe('{}')
+})
+
+test('runTrial passes agent session messages to checks', async () => {
+  const fixture = await createLifecycleFixture()
+  await using sandbox = fixture.sandbox
+  const runCommand = fixture.runCommand.getMockImplementation()!
+  fixture.runCommand.mockImplementation(async (...call) => {
+    const [command, args = []] = call
+    const result = await runCommand(...call)
+    if (!isCopilotSdkRunner(command, args)) {
+      return result
+    }
+
+    return {
+      ...result,
+      stdout: [
+        JSON.stringify({
+          type: 'tool.execution_start',
+          id: 'tool-event',
+          timestamp: '2026-09-15T00:00:00.000Z',
+          parentId: '',
+          data: {
+            toolCallId: 'tool-call',
+            toolName: 'skill',
+            arguments: {skill: 'feedback'},
+            turnId: 'turn',
+            model: 'gpt-5.5',
+          },
+        }),
+        result.stdout,
+      ].join('\n'),
+    }
+  })
+  fixture.trial.scenario.checks = [
+    await parseCheckConfig(
+      fixture.host,
+      fixture.trial.scenario.directory,
+      createToolCallCheck({
+        name: 'feedback-skill',
+        toolName: 'skill',
+        matchArguments: {skill: 'feedback'},
+      }),
+    ),
+  ]
+
+  const result = await runTrial({...fixture, sandbox})
+
+  expect(result.checks[0].result).toEqual({
+    type: 'outcomes',
+    outcomes: [
+      {
+        type: 'outcome',
+        id: 'tool-called',
+        status: 'passed',
+        annotations: [{message: 'Tool "skill" was called'}],
+      },
+    ],
+  })
 })
 
 test.each([

@@ -40,5 +40,6 @@ exports[`@primer/agent-eval/scenario exports 1`] = `
   "defineConfig",
   "createESLintCheck",
   "createVitestCheck",
+  "createToolCallCheck",
 ]
 `;

@@ -87,6 +87,7 @@ async function listExperiments({
         description: config.description,
         models: getModelVariants(config.models),
         runners: config.runners,
+        retries: config.retries,
         scenarios,
         setup: config.setup,
         treatments: config.treatments.map(treatment => {
@@ -109,6 +110,7 @@ async function listExperiments({
         description: config.description,
         models: getModelVariants(config.models),
         runners: config.runners,
+        retries: config.retries,
         benchmark,
         setup: config.setup,
         treatments: config.treatments.map(treatment => {

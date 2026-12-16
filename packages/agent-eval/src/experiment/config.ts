@@ -3,12 +3,14 @@ import {CopilotRunnerConfigSchema} from '../copilot-runner'
 import {ModelVariantConfigSchema} from '../model'
 import {ControlTreatment, TreatmentConfigSchema, TreatmentSetupSchema} from '../treatment'
 import {InlineScenarioConfigSchema} from '../scenario/config'
+import {RetriesConfigSchema} from '../retries'
 
 const BenchmarkExperimentConfig = z.strictObject({
   name: z.string(),
   description: z.string(),
   models: z.array(ModelVariantConfigSchema),
   runners: CopilotRunnerConfigSchema,
+  retries: RetriesConfigSchema,
   benchmark: z.string().check(z.minLength(1)),
   setup: z.optional(TreatmentSetupSchema),
   treatments: z.array(TreatmentConfigSchema).check(
@@ -37,6 +39,7 @@ const ScenarioExperimentConfig = z.strictObject({
   description: z.string(),
   models: z.array(ModelVariantConfigSchema),
   runners: CopilotRunnerConfigSchema,
+  retries: RetriesConfigSchema,
   scenarios: z.array(z.union([z.string(), InlineScenarioConfigSchema])),
   setup: z.optional(TreatmentSetupSchema),
   treatments: z.array(TreatmentConfigSchema).check(

@@ -25,6 +25,8 @@ import {
   outputDirectoryOption,
   scenariosOption,
   runnerFilterOption,
+  retriesOption,
+  getRetriesValue,
   shardOption,
 } from '../options'
 
@@ -100,6 +102,7 @@ const benchmarkCommand = defineCommand({
               description: 'The path to write the plan to',
               default: 'plan.json',
             },
+            retries: retriesOption,
             scenarios: scenariosOption,
           },
           async run({args}) {
@@ -122,6 +125,7 @@ const benchmarkCommand = defineCommand({
             })
             const plan = createBenchmarkPlan({
               benchmark,
+              retries: getRetriesValue(args.retries),
             })
             const manifest = createBenchmarkPlanManifest({
               benchmark,
@@ -244,6 +248,7 @@ const benchmarkCommand = defineCommand({
           required: true,
         },
         'output-dir': outputDirectoryOption,
+        retries: retriesOption,
         scenarios: scenariosOption,
         token: githubCopilotTokenOption,
       },
@@ -281,6 +286,7 @@ const benchmarkCommand = defineCommand({
         })
         const plan = createBenchmarkPlan({
           benchmark,
+          retries: getRetriesValue(args.retries),
         })
         const runPlanResult = await runPlan({
           artifactsDirectory,

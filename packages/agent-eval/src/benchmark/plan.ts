@@ -9,9 +9,14 @@ import type {Benchmark, Capability} from './benchmark'
 import {ModelVariantSchema} from '../model'
 import type {Host} from '../host'
 import {getBenchmark} from './get'
+import {repeatTrials} from '../retries'
 
 type CreateBenchmarkPlanOptions = {
   benchmark: Benchmark
+  /**
+   * Overrides the benchmark's configured number of retries
+   */
+  retries?: number
 }
 
 type BenchmarkTrial = Trial & {
@@ -21,9 +26,12 @@ type BenchmarkTrial = Trial & {
 /**
  * Create a new Plan for a given Benchmark. This will set up trials based on a
  * combination of model, capability, scenario, runner, and treatment (benchmark or
- * control).
+ * control). Each combination runs `retries + 1` times.
  */
-function createBenchmarkPlan({benchmark}: CreateBenchmarkPlanOptions): Plan<BenchmarkTrial> {
+function createBenchmarkPlan({
+  benchmark,
+  retries = benchmark.retries,
+}: CreateBenchmarkPlanOptions): Plan<BenchmarkTrial> {
   const treatments = [
     ControlTreatment,
     createTreatment({
@@ -37,16 +45,18 @@ function createBenchmarkPlan({benchmark}: CreateBenchmarkPlanOptions): Plan<Benc
       return benchmark.capabilities.flatMap(capability => {
         return capability.scenarios.flatMap(scenario => {
           return benchmark.runners.flatMap(runner => {
-            return treatments.map(treatment => {
-              return {
-                id: randomUUID(),
-                scenario,
-                treatment,
-                model,
-                runner,
-                capability,
-                setup: capability.setup,
-              }
+            return treatments.flatMap(treatment => {
+              return repeatTrials(retries, () => {
+                return {
+                  id: randomUUID(),
+                  scenario,
+                  treatment,
+                  model,
+                  runner,
+                  capability,
+                  setup: capability.setup,
+                }
+              })
             })
           })
         })

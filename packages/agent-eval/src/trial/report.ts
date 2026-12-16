@@ -1,12 +1,17 @@
 import type {RunTrialResult} from './run'
+import type {Trial} from './trial'
 import {formatCredits, formatDuration, formatNumber, type TableRow} from '../report/format'
 import {
-  addCheckResults,
+  addCheckValues,
   formatCheckSummaries,
   getCheckDimensions,
   getCheckValue,
+  getMedianCheckValues,
+  getTrialCheckValues,
+  median,
   type CheckDimension,
   type CheckSummary,
+  type TrialCheckValue,
 } from '../report/checks'
 
 type TrialSummary = {
@@ -23,6 +28,9 @@ type TrialSummary = {
 const TRIAL_SUMMARY_COLUMNS = ['Runs', 'Output Tokens', 'Premium Requests', 'AI Credits', 'Session Time', 'API Time']
 
 const REPORT_USAGE_NOTE = 'Usage totals include implementation-agent sessions only (judge sessions excluded).'
+
+const REPORT_RETRIES_NOTE =
+  'Trial combinations with retries use the median of their runs for each check and usage value; rollups combine those medians.'
 
 const REPORT_CHECKS_NOTE =
   'Checks average per-check, per-trial pass percentages or measurement means, keeping different units and directions separate. ' +
@@ -42,21 +50,109 @@ function createTrialSummary(): TrialSummary {
   }
 }
 
-function addTrialResultToSummary(summary: TrialSummary, result: RunTrialResult): void {
-  summary.runs += 1
-  const scenarioId = result.trial.scenario.id
-  summary.scenarioRuns.set(scenarioId, (summary.scenarioRuns.get(scenarioId) ?? 0) + 1)
-  addCheckResults(summary.checks, scenarioId, result.checks)
+type TrialUsage = Pick<
+  TrialSummary,
+  'outputTokens' | 'premiumRequests' | 'aiCredits' | 'sessionDurationMs' | 'totalApiDurationMs'
+>
 
-  for (const session of result.agent.sessions) {
-    summary.outputTokens += session.outputTokens
-    summary.premiumRequests += session.premiumRequests
-    if (session.aiCredits !== undefined) {
-      summary.aiCredits = (summary.aiCredits ?? 0) + session.aiCredits
-    }
-    summary.sessionDurationMs += session.sessionDurationMs
-    summary.totalApiDurationMs += session.totalApiDurationMs
+/**
+ * The results of every run of a trial combination, using the median of runs
+ * for each value
+ */
+type TrialRuns = TrialUsage & {
+  runs: number
+  scenarioId: string
+  checks: Array<TrialCheckValue>
+}
+
+function getTrialUsage(result: RunTrialResult): TrialUsage {
+  const usage: TrialUsage = {
+    outputTokens: 0,
+    premiumRequests: 0,
+    aiCredits: null,
+    sessionDurationMs: 0,
+    totalApiDurationMs: 0,
   }
+  for (const session of result.agent.sessions) {
+    usage.outputTokens += session.outputTokens
+    usage.premiumRequests += session.premiumRequests
+    if (session.aiCredits !== undefined) {
+      usage.aiCredits = (usage.aiCredits ?? 0) + session.aiCredits
+    }
+    usage.sessionDurationMs += session.sessionDurationMs
+    usage.totalApiDurationMs += session.totalApiDurationMs
+  }
+  return usage
+}
+
+type ReportTrial = Trial & {
+  capability?: {id: string}
+}
+
+function getTrialCombinationKey(trial: ReportTrial): string {
+  return JSON.stringify([
+    trial.treatment.id,
+    trial.runner,
+    trial.capability?.id ?? null,
+    trial.scenario.id,
+    trial.model.name,
+    trial.model.reasoningEffort,
+  ])
+}
+
+/**
+ * Groups results by trial combination (treatment, runner, capability, scenario,
+ * and model) so that retries of a combination report the median of their runs.
+ */
+function summarizeTrialRuns<T extends ReportTrial>(
+  results: Array<{trial: T; result: RunTrialResult}>,
+): Array<{trial: T; runs: TrialRuns}> {
+  const groups = new Map<string, Array<{trial: T; result: RunTrialResult}>>()
+  for (const entry of results) {
+    const key = getTrialCombinationKey(entry.trial)
+    const group = groups.get(key) ?? []
+    group.push(entry)
+    groups.set(key, group)
+  }
+
+  return [...groups.values()].map(group => {
+    const [{trial, result}] = group
+    const usage = group.map(entry => getTrialUsage(entry.result))
+    const aiCredits = usage.flatMap(value => (value.aiCredits === null ? [] : [value.aiCredits]))
+    return {
+      trial,
+      runs: {
+        runs: group.length,
+        scenarioId: result.trial.scenario.id,
+        checks: getMedianCheckValues(
+          group.map(entry => getTrialCheckValues(entry.result.trial.scenario.id, entry.result.checks)),
+        ),
+        outputTokens: median(usage.map(value => value.outputTokens)),
+        premiumRequests: median(usage.map(value => value.premiumRequests)),
+        aiCredits: aiCredits.length > 0 ? median(aiCredits) : null,
+        sessionDurationMs: median(usage.map(value => value.sessionDurationMs)),
+        totalApiDurationMs: median(usage.map(value => value.totalApiDurationMs)),
+      },
+    }
+  })
+}
+
+function hasRetries(entries: Array<{runs: TrialRuns}>): boolean {
+  return entries.some(({runs}) => runs.runs > 1)
+}
+
+function addTrialRunsToSummary(summary: TrialSummary, runs: TrialRuns): void {
+  summary.runs += runs.runs
+  summary.scenarioRuns.set(runs.scenarioId, (summary.scenarioRuns.get(runs.scenarioId) ?? 0) + 1)
+  addCheckValues(summary.checks, runs.checks)
+
+  summary.outputTokens += runs.outputTokens
+  summary.premiumRequests += runs.premiumRequests
+  if (runs.aiCredits !== null) {
+    summary.aiCredits = (summary.aiCredits ?? 0) + runs.aiCredits
+  }
+  summary.sessionDurationMs += runs.sessionDurationMs
+  summary.totalApiDurationMs += runs.totalApiDurationMs
 }
 
 function compareTrialSummaries(a: TrialSummary, b: TrialSummary): number {
@@ -127,12 +223,15 @@ function formatTrialSummary(summary: TrialSummary, dimensions: Array<CheckDimens
 
 export {
   REPORT_CHECKS_NOTE,
+  REPORT_RETRIES_NOTE,
   REPORT_USAGE_NOTE,
   TRIAL_SUMMARY_COLUMNS,
-  addTrialResultToSummary,
+  addTrialRunsToSummary,
   compareTrialSummaries,
   createTrialSummaryComparator,
   createTrialSummary,
   formatTrialSummary,
+  hasRetries,
+  summarizeTrialRuns,
 }
-export type {TrialSummary}
+export type {TrialRuns, TrialSummary}

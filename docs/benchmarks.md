@@ -40,6 +40,13 @@ export default defineConfig({
 })
 ```
 
+### Retries
+
+Set `retries` to run each trial combination additional times, for example
+`retries: 2` runs each combination three times. You can override it with
+`--retries <n>` when running a benchmark or creating a plan. Reports show the
+median of all runs for each combination.
+
 ## CLI
 
 You can interact with benchmarks using the `benchmarks` subcommand of the `agent-eval` CLI. This sub-command gives you access to run benchmarks, create run plans to use for sharding, or merge the results of a plan.

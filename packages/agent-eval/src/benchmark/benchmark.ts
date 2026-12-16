@@ -18,6 +18,7 @@ type Benchmark = {
   description: BenchmarkConfig['description']
   models: Array<ModelVariant>
   runners: BenchmarkConfig['runners']
+  retries: number
   setup?: TreatmentSetup
   capabilities: Array<Capability>
 }

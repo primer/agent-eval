@@ -331,3 +331,52 @@ test.each([{runners: []}, {runners: ['sdk']}, {runners: ['unknown']}])(
     ).toBe(false)
   },
 )
+
+test('repeats each trial combination for configured retries unless overridden', async () => {
+  const host = VirtualHost.create({
+    '/experiments/example.ts': `export default ${JSON.stringify({
+      name: 'Example',
+      description: 'Repeat trials',
+      models: [{name: 'gpt-5.5', reasoningEfforts: ['medium', 'high']}],
+      retries: 2,
+      scenarios: ['example'],
+      treatments: [{name: 'Skill'}],
+    })}`,
+    '/scenarios/example/package.json': '{}',
+    '/scenarios/example/scenario.config.ts': 'export default {prompt: "Create a page"}',
+  })
+  const options = {
+    host,
+    benchmarksDirectory: '/benchmarks',
+    experimentsDirectory: '/experiments',
+    scenariosDirectory: '/scenarios',
+  }
+  const experiment = await getExperiment({...options, name: 'example'})
+
+  const plan = createExperimentPlan({experiment})
+  const override = createExperimentPlan({experiment, retries: 0})
+
+  const combinations = Map.groupBy(plan.trials, trial => {
+    return JSON.stringify([trial.treatment.id, trial.model.reasoningEffort])
+  })
+  expect(plan.trials).toHaveLength(12)
+  expect(new Set(plan.trials.map(trial => trial.id)).size).toBe(12)
+  expect([...combinations.values()].map(trials => trials.length)).toEqual([3, 3, 3, 3])
+  expect(override.trials).toHaveLength(4)
+  const manifest = createExperimentPlanManifest({experiment, plan})
+  const parsed = await parseExperimentPlanManifest({...options, contents: JSON.stringify(manifest)})
+  expect(parsed.trials).toEqual(plan.trials)
+})
+
+test.each([-1, 1.5])('rejects invalid retries configuration: %j', retries => {
+  expect(
+    ExperimentConfigSchema.safeParse({
+      name: 'Example',
+      description: 'Example',
+      models: ['gpt-5.5'],
+      scenarios: ['example'],
+      treatments: [],
+      retries,
+    }).success,
+  ).toBe(false)
+})

@@ -6,12 +6,15 @@ import {formatTable, type TableRow} from '../report/format'
 import {getCheckDimensions, type CheckDimension} from '../report/checks'
 import {
   REPORT_CHECKS_NOTE,
+  REPORT_RETRIES_NOTE,
   REPORT_USAGE_NOTE,
   TRIAL_SUMMARY_COLUMNS,
-  addTrialResultToSummary,
+  addTrialRunsToSummary,
   createTrialSummaryComparator,
   createTrialSummary,
   formatTrialSummary,
+  hasRetries,
+  summarizeTrialRuns,
   type TrialSummary,
 } from '../trial/report'
 import type {Experiment} from './experiment'
@@ -95,7 +98,8 @@ function createExperimentReport({experiment, runPlanResult}: CreateExperimentRep
     return trial.runner === 'copilot-sdk'
   })
 
-  for (const {trial, result} of runPlanResult.results) {
+  const trialRuns = summarizeTrialRuns(runPlanResult.results)
+  for (const {trial, runs} of trialRuns) {
     if (showCapability && !('capability' in trial)) {
       throw new Error(`Capability not found for benchmark experiment trial: ${trial.id}`)
     }
@@ -107,7 +111,7 @@ function createExperimentReport({experiment, runPlanResult}: CreateExperimentRep
     }
     const treatmentKey = JSON.stringify([trial.treatment.id, values.runner])
     const treatmentSummary = treatmentSummaries.get(treatmentKey) ?? {...createTrialSummary(), ...values}
-    addTrialResultToSummary(treatmentSummary, result)
+    addTrialRunsToSummary(treatmentSummary, runs)
     treatmentSummaries.set(treatmentKey, treatmentSummary)
 
     if (capability) {
@@ -117,14 +121,14 @@ function createExperimentReport({experiment, runPlanResult}: CreateExperimentRep
         ...values,
         capability,
       }
-      addTrialResultToSummary(capabilitySummary, result)
+      addTrialRunsToSummary(capabilitySummary, runs)
       capabilitySummaries.set(capabilityKey, capabilitySummary)
     }
 
     const scenarioValues = {...values, capability, scenario: trial.scenario.id}
     const scenarioKey = JSON.stringify([trial.treatment.id, values.runner, capability?.id, trial.scenario.id])
     const scenarioSummary = scenarioSummaries.get(scenarioKey) ?? {...createTrialSummary(), ...scenarioValues}
-    addTrialResultToSummary(scenarioSummary, result)
+    addTrialRunsToSummary(scenarioSummary, runs)
     scenarioSummaries.set(scenarioKey, scenarioSummary)
 
     const modelKey = JSON.stringify([
@@ -140,7 +144,7 @@ function createExperimentReport({experiment, runPlanResult}: CreateExperimentRep
       ...scenarioValues,
       model: trial.model,
     }
-    addTrialResultToSummary(modelSummary, result)
+    addTrialRunsToSummary(modelSummary, runs)
     modelSummaries.set(modelKey, modelSummary)
   }
 
@@ -199,6 +203,7 @@ function createExperimentReport({experiment, runPlanResult}: CreateExperimentRep
       ...TRIAL_SUMMARY_COLUMNS.slice(1),
     ]),
     ...(dimensions.length > 0 ? [REPORT_CHECKS_NOTE] : []),
+    ...(hasRetries(trialRuns) ? [REPORT_RETRIES_NOTE] : []),
     REPORT_USAGE_NOTE,
   ]
   return sections.join('\n\n')

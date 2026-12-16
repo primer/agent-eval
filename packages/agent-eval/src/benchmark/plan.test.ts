@@ -272,3 +272,31 @@ test.each([
     await expect(parsed).rejects.toThrow(`Model variant not found for trial: ${manifest.trials[0].id}`)
   }
 })
+
+test('repeats each benchmark trial combination for configured retries unless overridden', async () => {
+  const host = VirtualHost.create({
+    '/benchmarks/design-system.ts': `export default ${JSON.stringify({
+      name: 'Design System',
+      description: 'Example benchmark',
+      models: ['gpt-5.5'],
+      retries: 1,
+      capabilities: [{name: 'Components', scenarios: ['example']}],
+    })}`,
+    '/scenarios/example/package.json': '{}',
+    '/scenarios/example/scenario.config.ts': 'export default {prompt: "Create a page"}',
+  })
+  const benchmark = await getBenchmark({
+    host,
+    benchmarksDirectory: '/benchmarks',
+    scenariosDirectory: '/scenarios',
+    name: 'design-system',
+  })
+
+  const plan = createBenchmarkPlan({benchmark})
+  const override = createBenchmarkPlan({benchmark, retries: 3})
+
+  expect(plan.trials.filter(trial => trial.treatment.id === ControlTreatment.id)).toHaveLength(2)
+  expect(plan.trials).toHaveLength(4)
+  expect(override.trials).toHaveLength(8)
+  expect(new Set(override.trials.map(trial => trial.id)).size).toBe(8)
+})

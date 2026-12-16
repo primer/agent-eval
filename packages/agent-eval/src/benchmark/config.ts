@@ -4,6 +4,7 @@ import {TreatmentSetupSchema} from '../treatment'
 import {ModelVariantConfigSchema} from '../model'
 import {CopilotRunnerConfigSchema} from '../copilot-runner'
 import {InlineScenarioConfigSchema} from '../scenario/config'
+import {RetriesConfigSchema} from '../retries'
 
 const CapabilityConfigSchema = z.object({
   name: z.string(),
@@ -48,6 +49,7 @@ const BenchmarkConfigSchema = z.object({
   description: z.string(),
   models: z.array(ModelVariantConfigSchema),
   runners: CopilotRunnerConfigSchema,
+  retries: RetriesConfigSchema,
   setup: z.optional(TreatmentSetupSchema),
   capabilities: z.array(CapabilityConfigSchema).check(
     z.refine(

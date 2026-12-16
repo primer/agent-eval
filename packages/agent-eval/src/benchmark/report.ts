@@ -13,10 +13,13 @@ import {formatCheckSummaries, getCheckDimensions, type CheckDimension} from '../
 import {ControlTreatment, getTreatmentId} from '../treatment'
 import {
   REPORT_CHECKS_NOTE,
+  REPORT_RETRIES_NOTE,
   REPORT_USAGE_NOTE,
-  addTrialResultToSummary,
+  addTrialRunsToSummary,
   createTrialSummaryComparator,
   createTrialSummary,
+  hasRetries,
+  summarizeTrialRuns,
   type TrialSummary,
 } from '../trial/report'
 import type {Benchmark, Capability} from './benchmark'
@@ -88,7 +91,8 @@ function createBenchmarkReport({benchmark, runPlanResult}: CreateBenchmarkReport
     return trial.runner === 'copilot-sdk'
   })
 
-  for (const {trial, result} of runPlanResult.results) {
+  const trialRuns = summarizeTrialRuns(runPlanResult.results)
+  for (const {trial, runs} of trialRuns) {
     if (trial.treatment.id !== ControlTreatment.id && trial.treatment.id !== benchmarkTreatmentId) {
       throw new Error(`Unexpected benchmark treatment for trial "${trial.id}": ${trial.treatment.name}`)
     }
@@ -116,7 +120,7 @@ function createBenchmarkReport({benchmark, runPlanResult}: CreateBenchmarkReport
         benchmarkTreatment: createTrialSummary(),
       }
       const summary = trial.treatment.id === ControlTreatment.id ? comparison.control : comparison.benchmarkTreatment
-      addTrialResultToSummary(summary, result)
+      addTrialRunsToSummary(summary, runs)
       comparisons.set(key, comparison)
     }
   }
@@ -195,6 +199,7 @@ function createBenchmarkReport({benchmark, runPlanResult}: CreateBenchmarkReport
       'API Time',
     ]),
     ...(dimensions.length > 0 ? [REPORT_CHECKS_NOTE] : []),
+    ...(hasRetries(trialRuns) ? [REPORT_RETRIES_NOTE] : []),
     `${REPORT_USAGE_NOTE}\n${
       dimensions.length > 0
         ? 'Percent changes compare check averages and usage totals with control; missing baselines are N/A.'

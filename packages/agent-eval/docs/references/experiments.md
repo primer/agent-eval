@@ -11,11 +11,12 @@ plugins, or execution backends on the same tasks. Use a
 | File and import     | `experiments/<id>.ts`; `defineConfig` from `@primer/agent-eval/experiment`           |
 | Export              | Use a default export; named `experiment` also supported                              |
 | Required fields     | `name`, `description`, `models`, `treatments`, and either `scenarios` or `benchmark` |
-| Optional fields     | `setup`, `runners`                                                                   |
+| Optional fields     | `setup`, `runners`, `retries`                                                        |
 | CLI identifier      | Filename without extension, not display `name`                                       |
 | Scenario references | Folder IDs; alternatively `{path, name?}`                                            |
 | Benchmark reference | Benchmark filename ID; selects its capabilities and scenarios                        |
 | Runner default      | `copilot-cli`                                                                        |
+| Retries default     | `0`; each trial combination runs `retries + 1` times                                 |
 
 Top-level `setup` runs for **all trials, including control**. Put only neutral
 prerequisites there. Treatment setup runs afterward and installs the intervention.
@@ -103,12 +104,16 @@ Start with one model, effort, scenario, runner, and treatment beyond control.
 The matrix expands as follows:
 
 ```text
-trials = model variants * scenarios * unique runners * (configured treatments + 1)
+trials = model variants * scenarios * unique runners * (configured treatments + 1) * (retries + 1)
 ```
 
 For benchmark-backed experiments, sum scenario counts across capabilities and
 use `(configured treatments + 2)` for the automatic `Control` and `Benchmark`
 treatments. A scenario shared by two capabilities runs once per capability.
+
+Set `retries` (or pass `--retries <n>` to `run` or `plan create`) to repeat
+each trial combination in fresh sandboxes. Reports use the median of a
+combination's runs; see [trials and results](trials-and-results.md).
 
 `runners: ['copilot-cli', 'copilot-sdk']` adds a backend comparison. Changing both
 runner and resource confounds their effects; see [models and runners](models-and-runners.md).

@@ -10,6 +10,7 @@ import type {Experiment} from './experiment'
 import {getExperiment} from './get'
 import {exhaustiveCheck} from '../exhaustive'
 import type {Capability} from '../benchmark/benchmark'
+import {repeatTrials} from '../retries'
 
 type BenchmarkTrial = Trial & {
   capability: Capability
@@ -21,24 +22,33 @@ type ExperimentTrial = Trial | BenchmarkTrial
 
 type CreateExperimentPlanOptions = {
   experiment: Experiment
+  /**
+   * Overrides the experiment's configured number of retries
+   */
+  retries?: number
 }
 
-function createExperimentPlan({experiment}: CreateExperimentPlanOptions): Plan<ScenarioTrial> | Plan<BenchmarkTrial> {
+function createExperimentPlan({
+  experiment,
+  retries = experiment.retries,
+}: CreateExperimentPlanOptions): Plan<ScenarioTrial> | Plan<BenchmarkTrial> {
   if (experiment.type === 'scenario') {
     const treatments = [ControlTreatment, ...experiment.treatments]
     return createPlan({
       trials: experiment.models.flatMap(model => {
         return experiment.scenarios.flatMap(scenario => {
           return experiment.runners.flatMap(runner => {
-            return treatments.map(treatment => {
-              return {
-                id: randomUUID(),
-                scenario,
-                treatment,
-                model,
-                runner,
-                setup: experiment.setup,
-              }
+            return treatments.flatMap(treatment => {
+              return repeatTrials(retries, () => {
+                return {
+                  id: randomUUID(),
+                  scenario,
+                  treatment,
+                  model,
+                  runner,
+                  setup: experiment.setup,
+                }
+              })
             })
           })
         })
@@ -58,16 +68,18 @@ function createExperimentPlan({experiment}: CreateExperimentPlanOptions): Plan<S
               ...experiment.treatments,
             ]
             return capability.scenarios.flatMap(scenario => {
-              return treatments.map(treatment => {
-                return {
-                  id: randomUUID(),
-                  scenario,
-                  treatment,
-                  model,
-                  runner,
-                  capability,
-                  setup: composeTreatmentSetup(experiment.setup, capability.setup),
-                }
+              return treatments.flatMap(treatment => {
+                return repeatTrials(retries, () => {
+                  return {
+                    id: randomUUID(),
+                    scenario,
+                    treatment,
+                    model,
+                    runner,
+                    capability,
+                    setup: composeTreatmentSetup(experiment.setup, capability.setup),
+                  }
+                })
               })
             })
           })

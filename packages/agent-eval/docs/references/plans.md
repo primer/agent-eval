@@ -11,6 +11,7 @@ evaluations.
 | Input            | An existing benchmark/experiment and resolvable scenarios                      |
 | Manifest         | Configuration ID/name and uniquely identified trial combinations               |
 | Trial dimensions | Scenario, treatment, model/effort, runner; also capability for benchmarks      |
+| Retries          | Expanded at creation; each retry is a separate trial with its own ID           |
 | Plan creation    | Loads configs and validates references; no containers, setup hooks, or Copilot |
 | Plan execution   | Reloads local configs and resolves saved identifiers                           |
 | Shards           | One-based `order/total`; assignment by trial position                          |

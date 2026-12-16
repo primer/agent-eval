@@ -79,6 +79,7 @@ image (default: package default Node image).
 | `--output-path <file>`            | Plan create only; `plan.json`                        |
 | `--plan-path <file>`              | Plan run only; `./plan.json`                         |
 | `--shard <order>/<total>`         | Plan run only; omitted means all trials              |
+| `--retries <n>`                   | Benchmark/experiment run and plan create; see below  |
 | `--runner <runner>`               | Scenario run and plan run; see below                 |
 | `--check <name>`                  | Scenario run only; selects one configured check      |
 | `--copilot-concurrency <n>`, `-c` | Run and plan run; `1`                                |
@@ -114,8 +115,11 @@ Desktop, host memory does not include the Docker VM.
 standalone scenario run (default: `copilot-cli`) and filters trials in an existing
 plan (omitted: all configured runners). Configure
 `runners` in benchmark and experiment configurations for new runs and plans.
-There is no `--model` or `--repeat` option; configure model variants and repeat
-commands with unique output directories.
+There is no `--model` option; configure model variants. `--retries` overrides
+the configured `retries` for a new benchmark or experiment run or plan, running
+each trial combination `retries + 1` times; reports use the median of those
+runs. It must be a non-negative integer. Saved plans already contain their
+retried trials, so `plan run` has no `--retries` option.
 
 The CLI requires `--token` or `COPILOT_GITHUB_TOKEN` for evaluation runs. Host Copilot
 login alone does not satisfy this check. Plan creation and merge do not require

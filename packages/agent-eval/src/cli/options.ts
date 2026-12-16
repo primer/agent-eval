@@ -1,5 +1,6 @@
 import path from 'node:path'
 import {CopilotRunnerSchema} from '../copilot-runner'
+import {parseRetries} from '../retries'
 import type {Shard} from '../shard'
 
 const benchmarksOption = {
@@ -102,6 +103,16 @@ const runnerFilterOption = {
   description: 'Select saved-plan trials with this runner (defaults to all configured runners)',
 } as const
 
+const retriesOption = {
+  type: 'string',
+  description:
+    'The number of additional times to run each trial combination, overriding the configuration (reports use the median of all runs)',
+} as const
+
+function getRetriesValue(input: string | undefined): number | undefined {
+  return input === undefined ? undefined : parseRetries(input)
+}
+
 const shardOption = {
   type: 'string',
   description: 'The durable plan shard to run, formatted as order/total',
@@ -122,5 +133,7 @@ export {
   scenariosOption,
   runnerOption,
   runnerFilterOption,
+  retriesOption,
+  getRetriesValue,
   shardOption,
 }

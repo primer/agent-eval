@@ -12,6 +12,7 @@ type BenchmarkExperiment = {
   description: ExperimentConfig['description']
   models: Array<ModelVariant>
   runners: ExperimentConfig['runners']
+  retries: number
   benchmark: Benchmark
   setup?: TreatmentSetup
   treatments: Array<Treatment>
@@ -25,6 +26,7 @@ type ScenarioExperiment = {
   description: ExperimentConfig['description']
   models: Array<ModelVariant>
   runners: ExperimentConfig['runners']
+  retries: number
   scenarios: Array<Scenario>
   setup?: TreatmentSetup
   treatments: Array<Treatment>

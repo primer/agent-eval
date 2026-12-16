@@ -18,60 +18,117 @@ type CheckDimension = Pick<CheckSummary, 'scenarioId' | 'type' | 'unit' | 'direc
   key: string
 }
 
-function assertCompatibleChecks(a: CheckSummary, b: CheckSummary): void {
+type CheckIdentity = Pick<CheckSummary, 'scenarioId' | 'name' | 'id' | 'type' | 'unit' | 'direction'>
+
+/**
+ * The value of a check for a single trial run, or the median across runs of a
+ * trial combination
+ */
+type TrialCheckValue = CheckIdentity &
+  Pick<CheckSummary, 'skipped' | 'errors'> & {
+    key: string
+    value: number | null
+  }
+
+function assertCompatibleChecks(a: CheckIdentity, b: CheckIdentity): void {
   if (a.type !== b.type || a.unit !== b.unit || a.direction !== b.direction) {
     throw new Error(`Incompatible check results for ${JSON.stringify([a.scenarioId, a.name, a.id ?? null])}`)
   }
 }
 
-function addCheckResults(summaries: Map<string, CheckSummary>, scenarioId: string, outputs: Array<CheckOutput>): void {
+function getTrialCheckValues(scenarioId: string, outputs: Array<CheckOutput>): Array<TrialCheckValue> {
   const seen = new Set<string>()
 
-  for (const {check, result} of outputs) {
+  return outputs.map(({check, result}) => {
     const key = JSON.stringify(result.id === undefined ? [scenarioId, check.name] : [scenarioId, check.name, result.id])
     if (seen.has(key)) {
       throw new Error(`Duplicate check result for ${key}`)
     }
     seen.add(key)
 
-    const incoming: CheckSummary = {
-      scenarioId,
-      name: check.name,
-      id: result.id,
-      type: result.type,
-      unit: result.type === 'measurements' ? result.unit : undefined,
-      direction: result.type === 'measurements' ? result.direction : 'higher-is-better',
-      sum: 0,
-      count: 0,
-      skipped: 0,
-      errors: 0,
-    }
-    const summary = summaries.get(key) ?? incoming
-    assertCompatibleChecks(summary, incoming)
-
     let sum = 0
     let count = 0
+    let skipped = 0
+    let errors = 0
     const values = result.type === 'outcomes' ? result.outcomes : result.measurements
     for (const value of values) {
       if (value.type === 'error') {
-        summary.errors += 1
+        errors += 1
       } else if (value.type === 'measurement') {
         sum += value.value
         count += 1
       } else if (value.status === 'skipped') {
-        summary.skipped += 1
+        skipped += 1
       } else {
         sum += value.status === 'passed' ? 100 : 0
         count += 1
       }
     }
 
-    if (count > 0) {
-      summary.sum += sum / count
+    return {
+      key,
+      scenarioId,
+      name: check.name,
+      id: result.id,
+      type: result.type,
+      unit: result.type === 'measurements' ? result.unit : undefined,
+      direction: result.type === 'measurements' ? result.direction : 'higher-is-better',
+      value: count > 0 ? sum / count : null,
+      skipped,
+      errors,
+    }
+  })
+}
+
+function median(values: Array<number>): number {
+  const sorted = values.toSorted((a, b) => {
+    return a - b
+  })
+  const middle = Math.floor(sorted.length / 2)
+  return sorted.length % 2 === 0 ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle]
+}
+
+/**
+ * Combines check values from repeated runs of a trial combination. Values are
+ * the median of runs with a value; skipped outcomes and errors are totaled.
+ */
+function getMedianCheckValues(runs: Array<Array<TrialCheckValue>>): Array<TrialCheckValue> {
+  const groups = new Map<string, {check: TrialCheckValue; values: Array<number>}>()
+  for (const run of runs) {
+    for (const check of run) {
+      const group = groups.get(check.key) ?? {check: {...check, value: null, skipped: 0, errors: 0}, values: []}
+      assertCompatibleChecks(group.check, check)
+      group.check.skipped += check.skipped
+      group.check.errors += check.errors
+      if (check.value !== null) {
+        group.values.push(check.value)
+      }
+      groups.set(check.key, group)
+    }
+  }
+
+  return [...groups.values()].map(({check, values}) => {
+    return {...check, value: values.length > 0 ? median(values) : null}
+  })
+}
+
+function addCheckValues(summaries: Map<string, CheckSummary>, values: Array<TrialCheckValue>): void {
+  for (const {key, value, skipped, errors, ...identity} of values) {
+    const summary = summaries.get(key) ?? {...identity, sum: 0, count: 0, skipped: 0, errors: 0}
+    assertCompatibleChecks(summary, identity)
+
+    summary.skipped += skipped
+    summary.errors += errors
+    if (value !== null) {
+      summary.sum += value
       summary.count += 1
     }
     summaries.set(key, summary)
   }
+}
+
+function addCheckResults(summaries: Map<string, CheckSummary>, scenarioId: string, outputs: Array<CheckOutput>): void {
+  addCheckValues(summaries, getTrialCheckValues(scenarioId, outputs))
 }
 
 function getCheckValue(summary: CheckSummary | undefined): number | null {
@@ -209,5 +266,14 @@ function formatCheckSummaries(
   return {Checks: values.length > 0 ? values.join('; ') : 'N/A'}
 }
 
-export {addCheckResults, formatCheckSummaries, getCheckDimensions, getCheckValue}
-export type {CheckDimension, CheckSummary}
+export {
+  addCheckResults,
+  addCheckValues,
+  formatCheckSummaries,
+  getCheckDimensions,
+  getCheckValue,
+  getMedianCheckValues,
+  getTrialCheckValues,
+  median,
+}
+export type {CheckDimension, CheckSummary, TrialCheckValue}

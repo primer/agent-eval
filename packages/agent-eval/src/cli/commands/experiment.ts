@@ -26,6 +26,8 @@ import {
   outputDirectoryOption,
   scenariosOption,
   runnerFilterOption,
+  retriesOption,
+  getRetriesValue,
   shardOption,
 } from '../options'
 
@@ -96,6 +98,7 @@ const experimentCommand = defineCommand({
               description: 'The path to write the plan to',
               default: 'plan.json',
             },
+            retries: retriesOption,
             scenarios: scenariosOption,
           },
           async run({args}) {
@@ -121,6 +124,7 @@ const experimentCommand = defineCommand({
             })
             const plan = createExperimentPlan({
               experiment,
+              retries: getRetriesValue(args.retries),
             })
             const manifest = createExperimentPlanManifest({
               experiment,
@@ -241,6 +245,7 @@ const experimentCommand = defineCommand({
           required: true,
         },
         'output-dir': outputDirectoryOption,
+        retries: retriesOption,
         scenarios: scenariosOption,
         token: githubCopilotTokenOption,
       },
@@ -279,7 +284,7 @@ const experimentCommand = defineCommand({
           scenariosDirectory,
           name: args.name,
         })
-        const plan = createExperimentPlan({experiment})
+        const plan = createExperimentPlan({experiment, retries: getRetriesValue(args.retries)})
         const runPlanResult = await runPlan({
           artifactsDirectory,
           copilotConcurrency,

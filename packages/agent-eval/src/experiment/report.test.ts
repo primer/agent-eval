@@ -7,13 +7,18 @@ import {getExperiment} from './get'
 import {createExperimentPlan, type ExperimentTrial} from './plan'
 import {createExperimentReport} from './report'
 
-async function createExperiment(type: Experiment['type'], runners: Array<CopilotRunner> = ['copilot-cli']) {
+async function createExperiment(
+  type: Experiment['type'],
+  runners: Array<CopilotRunner> = ['copilot-cli'],
+  retries?: number,
+) {
   const host = VirtualHost.create({
     '/experiments/example.ts': `export default ${JSON.stringify({
       name: 'Example',
       description: 'Compare treatments',
       models: [{name: 'gpt-5.5', reasoningEfforts: ['medium', 'high']}],
       runners,
+      retries,
       ...(type === 'benchmark' ? {benchmark: 'design-system'} : {scenarios: ['example']}),
       treatments: [{name: 'Skill'}],
     })}`,
@@ -114,6 +119,39 @@ function readReportRows(report: string): Array<Record<string, string>> {
 }
 
 describe('createExperimentReport', () => {
+  test('reports the median of every run for retried trial combinations', async () => {
+    const experiment = await createExperiment('scenario', ['copilot-cli'], 2)
+    const plan = createExperimentPlan({experiment})
+    const runs = new Map<string, number>()
+    const runPlanResult = {
+      results: plan.trials.map(trial => {
+        const key = JSON.stringify([trial.treatment.id, trial.model.reasoningEffort])
+        const run = runs.get(key) ?? 0
+        runs.set(key, run + 1)
+        return createResult(trial, [10, 50, 20][run], run !== 1)
+      }),
+    }
+
+    const report = createExperimentReport({experiment, runPlanResult})
+    const rows = readReportRows(report)
+
+    expect(
+      rows.map(row => {
+        return {runs: row.Runs, checks: row.Checks, tokens: row['Output Tokens'], session: row['Session Time']}
+      }),
+    ).toEqual([
+      ...Array.from({length: 2}, () => {
+        return [
+          {runs: '6', checks: '100.0%', tokens: '40', session: '2.0s'},
+          {runs: '6', checks: '100.0%', tokens: '40', session: '2.0s'},
+          {runs: '3', checks: '100.0%', tokens: '20', session: '1.0s'},
+          {runs: '3', checks: '100.0%', tokens: '20', session: '1.0s'},
+        ]
+      }).flat(),
+    ])
+    expect(report).toContain('use the median of their runs')
+  })
+
   test('preserves scenario experiment rows without capability or runner columns', async () => {
     const experiment = await createExperiment('scenario')
     const plan = createExperimentPlan({experiment})

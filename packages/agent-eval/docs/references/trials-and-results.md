@@ -89,6 +89,13 @@ Trial summaries aggregate `aiCredits` across sessions and reports compare the
 total with control alongside other usage metrics. The summary total is `null`,
 reported as `N/A`, when no session recorded usage totals.
 
+With `retries`, each trial is still saved separately. CLI reports first group
+runs by scenario, treatment, model/effort, runner, and capability, then use the
+median of those runs for each check value and usage metric. Rollups combine
+these medians, and `Runs` counts every run. Skipped outcomes and errors are
+totaled across runs. With an even number of runs, the median is the mean of
+the two middle values.
+
 Implementation-session usage is not automatically a full evaluation bill:
 judges, walkthrough capture, setup, and container execution also have costs.
 Keep usage units explicit and do not translate them into money without a

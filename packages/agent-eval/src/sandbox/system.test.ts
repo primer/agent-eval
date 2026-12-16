@@ -348,6 +348,8 @@ test('creating a sandbox applies container resource limits', async () => {
   const create = vi.spyOn(Docker.prototype, 'createContainer').mockResolvedValue(container)
   vi.spyOn(container, 'start').mockResolvedValue(undefined)
   vi.spyOn(container, 'remove').mockResolvedValue(undefined)
+  vi.spyOn(Docker.prototype, 'listContainers').mockResolvedValue([])
+  vi.spyOn(docker, 'exec').mockResolvedValue({stdout: '', stderr: 'No such file or directory', exitCode: 1})
 
   await using _sandbox = await SystemSandbox.create({
     // A prebuilt image skips building the sandbox base image

@@ -112,9 +112,9 @@ exceeds the memory limit is killed. The attempt fails and is retried only when
 the killed command fails the trial. For example, a killed walkthrough capture
 is logged and the trial continues. CPUs accept a decimal number of at least
 `0.01`, such as `1.5`. The run fails before building images when the CPU limit
-exceeds the CPUs available to Docker or when Docker cannot apply memory limits
-on the host. Without these options, trial containers share the host's
-resources.
+exceeds the CPUs available to Docker or when Docker reports that it cannot
+apply the requested memory, swap, or CPU quota limits on the host. Without
+these options, trial containers share the host's resources.
 
 To size these values for a machine, read the resource logs from a run. Each
 trial logs `Container resource usage` with its peak memory, memory limit,

@@ -540,7 +540,7 @@ test.each([
   {
     name: 'accepts limits that Docker supports',
     resources: {memoryBytes: 512 * 1024 ** 2, cpus: 4},
-    info: {NCPU: 4, MemoryLimit: true},
+    info: {NCPU: 4, MemoryLimit: true, SwapLimit: true, CpuCfsQuota: true},
     error: undefined,
   },
   {
@@ -548,6 +548,36 @@ test.each([
     resources: {memoryBytes: 512 * 1024 ** 2},
     info: {NCPU: 4, MemoryLimit: false},
     error: 'Cannot limit container memory because Docker does not support memory limits on this host',
+  },
+  {
+    name: 'rejects memory limits when Docker cannot enforce the swap cap',
+    resources: {memoryBytes: 512 * 1024 ** 2},
+    info: {NCPU: 4, MemoryLimit: true, SwapLimit: false},
+    error: 'Cannot disable container swap because Docker does not support swap limits on this host',
+  },
+  {
+    name: 'rejects CPU limits when Docker cannot enforce CPU quotas',
+    resources: {cpus: 1.5},
+    info: {NCPU: 4, CpuCfsQuota: false},
+    error: 'Cannot limit container CPUs because Docker does not support CPU quotas on this host',
+  },
+  {
+    name: 'ignores unsupported swap limits when only CPUs are limited',
+    resources: {cpus: 1},
+    info: {NCPU: 4, SwapLimit: false, CpuCfsQuota: true},
+    error: undefined,
+  },
+  {
+    name: 'ignores unsupported CPU quotas when only memory is limited',
+    resources: {memoryBytes: 512 * 1024 ** 2},
+    info: {NCPU: 4, MemoryLimit: true, SwapLimit: true, CpuCfsQuota: false},
+    error: undefined,
+  },
+  {
+    name: 'accepts omitted capability fields for compatibility',
+    resources: {memoryBytes: 512 * 1024 ** 2, cpus: 1},
+    info: {NCPU: 4},
+    error: undefined,
   },
   {
     name: 'rejects more CPUs than Docker has',

@@ -767,6 +767,8 @@ const DockerResourceSupportSchema = z
   .object({
     NCPU: z.number(),
     MemoryLimit: z.boolean().default(true),
+    SwapLimit: z.boolean().default(true),
+    CpuCfsQuota: z.boolean().default(true),
   })
   .passthrough()
 
@@ -784,6 +786,12 @@ async function checkContainerResources({memoryBytes, cpus}: ContainerResources):
   // Without memory limit support, Docker drops the limit with only a warning
   if (memoryBytes !== undefined && !support.MemoryLimit) {
     throw new Error('Cannot limit container memory because Docker does not support memory limits on this host')
+  }
+  if (memoryBytes !== undefined && !support.SwapLimit) {
+    throw new Error('Cannot disable container swap because Docker does not support swap limits on this host')
+  }
+  if (cpus !== undefined && !support.CpuCfsQuota) {
+    throw new Error('Cannot limit container CPUs because Docker does not support CPU quotas on this host')
   }
   if (cpus !== undefined && cpus > support.NCPU) {
     throw new Error(`Cannot limit containers to ${cpus} CPUs because Docker has ${support.NCPU} CPUs available`)

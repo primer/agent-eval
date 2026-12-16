@@ -1,3 +1,4 @@
+import {AsyncLocalStorage} from 'node:async_hooks'
 import {randomUUID} from 'node:crypto'
 import path from 'node:path'
 import type Queue from 'p-queue'
@@ -173,12 +174,21 @@ type RunStageOptions = {
   trial: Trial
 }
 
+/**
+ * Adds a job to the Copilot queue in the caller's async context. p-queue starts
+ * a waiting job from the job that frees its slot, so without binding, the job
+ * would log with the logger context of another trial.
+ */
+function addCopilotJob<T>(copilotQueue: Queue, job: () => Promise<T>): Promise<T> {
+  return copilotQueue.add(AsyncLocalStorage.bind(job))
+}
+
 const taskStage = {
   name: 'Task',
   async run({copilotQueue, copilotToken, sandbox, trial}: RunStageOptions) {
     info('[%s] Running agent', trial.id)
 
-    const messages = await copilotQueue.add(async () => {
+    const messages = await addCopilotJob(copilotQueue, async () => {
       if (trial.runner === 'copilot-sdk') {
         return runCopilotSdk({
           sandbox,
@@ -317,7 +327,7 @@ const judgeStage = {
 
       const model = getJudgeModel(judge, trial)
       const prompt = getJudgePrompt(judge)
-      const messages = await copilotQueue.add(async () => {
+      const messages = await addCopilotJob(copilotQueue, async () => {
         return runCopilotCli({sandbox, prompt, model, copilotToken})
       })
       const session = getAgentSession(messages)
@@ -424,7 +434,7 @@ Save the result inside a "${WALKTHROUGH_DIR}" directory (create it if it doesn't
 After saving and verifying the walkthrough artifacts, close the agent-browser session you opened and stop the development server and any other background processes you started. Use stop_bash with the shellId returned when starting an async Bash command, and verify that it has stopped. Only clean up processes and browser sessions you started; leave unrelated processes and the saved artifacts intact. Complete this cleanup before calling task_complete so background processes do not keep the Copilot CLI running. If cleanup fails, report the failure instead of claiming completion.
 
 Only capture the walkthrough, do not make any further code changes.`
-      const walkthroughResult = await copilotQueue.add(async () => {
+      const walkthroughResult = await addCopilotJob(copilotQueue, async () => {
         return await sandbox.runCommand(
           '/opt/agent-eval/copilot/bin/copilot',
           [

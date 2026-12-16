@@ -1,3 +1,4 @@
+import os from 'node:os'
 import {Readable} from 'node:stream'
 import Docker from 'dockerode'
 import type {StatsFs} from 'node:fs'
@@ -5,9 +6,12 @@ import {statfs} from 'node:fs/promises'
 import {afterEach, beforeEach, expect, test, vi} from 'vitest'
 import {
   buildImageFromDockerfile,
+  createContainer,
   getRunImageLabels,
   isDockerOutOfSpaceError,
+  monitorHostResources,
   pruneRunImages,
+  removeContainer,
   removeImage,
 } from './docker'
 import * as logger from './logger'
@@ -497,4 +501,51 @@ test('buildImageFromDockerfile reports the baseline Docker inventory once per pr
   expect(inventories[0]?.[0]).toMatchObject({
     operation: 'baseline',
   })
+})
+
+test('monitorHostResources reports the lowest free memory and disk and the peak number of containers', async () => {
+  vi.useFakeTimers()
+  try {
+    vi.spyOn(os, 'totalmem').mockReturnValue(1000)
+    vi.spyOn(os, 'freemem').mockReturnValueOnce(800).mockReturnValueOnce(300).mockReturnValue(600)
+    vi.mocked(statfs)
+      .mockResolvedValueOnce(createStatFs({free: 50, total: 100}))
+      .mockResolvedValueOnce(createStatFs({free: 70, total: 100}))
+      .mockResolvedValue(createStatFs({free: 20, total: 100}))
+    const containers = ['a', 'b'].map(id => {
+      const container = new Docker().getContainer(id)
+      vi.spyOn(container, 'start').mockResolvedValue(undefined)
+      vi.spyOn(container, 'remove').mockResolvedValue(undefined)
+      return container
+    })
+    vi.spyOn(Docker.prototype, 'createContainer')
+      .mockResolvedValueOnce(containers[0]!)
+      .mockResolvedValueOnce(containers[1]!)
+    const info = vi.spyOn(logger, 'info')
+
+    const monitor = monitorHostResources(1000)
+    const running = [
+      await createContainer({image: {tagName: 'test'}}),
+      await createContainer({image: {tagName: 'test'}}),
+    ]
+    await vi.advanceTimersByTimeAsync(1000)
+    for (const container of running) {
+      await removeContainer(container)
+    }
+    await monitor[Symbol.asyncDispose]()
+
+    expect(info).toHaveBeenCalledWith(
+      {
+        samples: 3,
+        minAvailableMemoryBytes: 300,
+        totalMemoryBytes: 1000,
+        minFreeDiskBytes: 20 * 4096,
+        totalDiskBytes: 100 * 4096,
+        peakActiveContainers: 2,
+      },
+      'Host resource usage',
+    )
+  } finally {
+    vi.useRealTimers()
+  }
 })

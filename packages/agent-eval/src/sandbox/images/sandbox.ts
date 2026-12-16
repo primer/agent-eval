@@ -1,5 +1,6 @@
 import {
   buildImageFromDockerfile,
+  findImage,
   getImageLabels,
   getImageReference,
   getImageTag,
@@ -7,7 +8,7 @@ import {
   type ImageBuild,
 } from '../../docker'
 import {debug, info} from '../../logger'
-import {getToolsImageBuild} from './tools'
+import {getToolsImageBuild, getToolsImageReference} from './tools'
 
 /**
  * Identifies images built from a shared sandbox base. The value is the base
@@ -113,10 +114,9 @@ type GetSandboxBaseImageOptions = {
  * Builds the shared sandbox base for a Node.js image once per process.
  */
 async function getSandboxBaseImage({baseImage}: GetSandboxBaseImageOptions): Promise<SandboxImage> {
-  const toolsImage = await getToolsImageBuild()
   const buildargs = {
     BASE_IMAGE: baseImage,
-    TOOLS_IMAGE: toolsImage.tagName,
+    TOOLS_IMAGE: await getToolsImageReference(),
   }
   const reference = getImageReference({
     name: 'agent-eval/sandbox-base',
@@ -125,6 +125,15 @@ async function getSandboxBaseImage({baseImage}: GetSandboxBaseImageOptions): Pro
   })
 
   return buildOnce(reference, async () => {
+    // The reference is content-addressed, so an existing image (for example,
+    // one restored with `docker load`) matches what this build would produce
+    const existing = await findImage(reference)
+    if (existing !== null) {
+      info('Using existing sandbox base image: %s', reference)
+      return toSandboxImage(existing)
+    }
+
+    await getToolsImageBuild()
     info('Building sandbox base image: %s', reference)
     const image = await buildImageFromDockerfile(BASE_DOCKERFILE, {
       buildargs: {

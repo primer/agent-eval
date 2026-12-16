@@ -24,12 +24,13 @@ Image commands require Docker but not a Copilot token.
 | `experiment plan create <name>` | Write an experiment plan                      |
 | `experiment plan run`           | Execute a saved experiment plan               |
 | `experiment merge`              | Merge experiment shard results                |
+| `sandbox image build`           | Build the shared sandbox image                |
 | `scenario run <name>`           | Run one scenario                              |
 | `scenario image build <name>`   | Build a scenario sandbox image                |
 | `scenario image clean [name]`   | Remove local agent-eval images                |
 | `ui`                            | Start the unstable UI (requires `ui-command`) |
 
-Use singular `agent`, `benchmark`, `experiment`, and `scenario` command groups.
+Use singular `agent`, `benchmark`, `experiment`, `sandbox`, and `scenario` command groups.
 There is no CLI scaffolding command; create files with the appropriate
 `defineConfig` helper.
 Do not use legacy top-level `--experiment`, `--output`, or `--artifacts` flags.
@@ -39,6 +40,7 @@ npx agent-eval --help
 npx agent-eval agent setup --help
 npx agent-eval experiment run --help
 npx agent-eval benchmark plan create --help
+npx agent-eval sandbox image build --help
 npx agent-eval scenario run --help
 npx agent-eval scenario image build --help
 npx agent-eval scenario image clean --help
@@ -58,6 +60,14 @@ and existing unmarked guidance are left alone. Incomplete, reversed, or duplicat
 markers cause an error without modifying the file. Setup does not require
 Docker or a Copilot token.
 
+## Prebuild the sandbox image
+
+Run `npx agent-eval sandbox image build --output sandbox.tar` once, then
+`docker load --input sandbox.tar` on each shard worker before `plan run`.
+Workers reuse a loaded image that matches their agent-eval version and base
+image; otherwise they build it. `--base-image <image>` selects the Node.js
+image (default: package default Node image).
+
 ## Options by scope
 
 | Option                            | Scope and default                                    |
@@ -74,7 +84,6 @@ Docker or a Copilot token.
 | `--copilot-concurrency <n>`, `-c` | Run and plan run; `1`                                |
 | `--container-concurrency <n>`     | Run and plan run; `5`                                |
 | `--scenario-image-cache-size <n>` | Run and plan run; container concurrency plus one     |
-| `--docker-image <image>`          | Run and plan run; package default Node image         |
 | `--token <token>`                 | Run and plan run; prefer `COPILOT_GITHUB_TOKEN`      |
 | `--log-level <level>`             | Root option; `info`                                  |
 

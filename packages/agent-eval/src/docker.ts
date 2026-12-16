@@ -5,6 +5,8 @@ import {z} from 'zod'
 import {debug, error as logError, info, warn} from './logger'
 import {createHash} from 'node:crypto'
 import {statfs} from 'node:fs/promises'
+import {createWriteStream} from 'node:fs'
+import {pipeline} from 'node:stream/promises'
 
 const docker = new Docker()
 
@@ -259,6 +261,31 @@ async function buildImageFromDockerfile(dockerfile: string, options: ImageBuildO
     ...options,
     dockerfile: 'Dockerfile',
   })
+}
+
+/**
+ * Returns the local image tagged `tagName`, or `null` when it does not exist.
+ */
+async function findImage(tagName: string): Promise<ImageBuild | null> {
+  try {
+    await docker.getImage(tagName).inspect()
+    return {
+      tagName,
+    }
+  } catch (error) {
+    if (isDockerNotFoundError(error)) {
+      return null
+    }
+    throw error
+  }
+}
+
+/**
+ * Writes `image` to `outputPath` as a tarball that `docker load` accepts.
+ */
+async function saveImage(image: ImageBuild, outputPath: string): Promise<void> {
+  const stream = await docker.getImage(image.tagName).get()
+  await pipeline(stream, createWriteStream(outputPath))
 }
 
 async function getImageLabels(image: ImageBuild): Promise<Readonly<Record<string, string>>> {
@@ -696,10 +723,12 @@ export {
   getRunImageLabels,
   pruneRunImages,
   exec,
+  findImage,
   getImageLabels,
   getImageTag,
   getImageReference,
   isDockerOutOfSpaceError,
   logDockerInventory,
+  saveImage,
 }
 export type {ImageBuild, RunningContainer}

@@ -16,13 +16,6 @@ on:
         required: false
         default: '2'
         type: string
-      docker-image:
-        description: >-
-          Docker base image to layer the treatment environment on.
-          Must be a Debian-based Node image with npm, apt-get, and a node user.
-        required: false
-        default: 'node:26.10.0-slim'
-        type: string
 
 concurrency:
   group: ${{ github.workflow }}-${{ inputs.experiment }}
@@ -65,6 +58,17 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           compression-level: 9
+      - name: build sandbox image
+        run: |
+          mkdir -p sandbox-image
+          node packages/agent-eval/bin/agent-eval sandbox image build --output sandbox-image/sandbox.tar
+      - name: upload sandbox image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sandbox-image-${{ github.run_id }}
+          path: sandbox-image
+          if-no-files-found: error
+          retention-days: 1
 
   run:
     needs: plan
@@ -92,12 +96,20 @@ jobs:
         with:
           name: experiment-plan-${{ github.run_id }}
           path: results
+      - name: download sandbox image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sandbox-image-${{ github.run_id }}
+          path: sandbox-image
+      - name: load sandbox image
+        run: |
+          docker load --input sandbox-image/sandbox.tar
+          rm -rf sandbox-image
       - name: run experiment shard
         env:
           COPILOT_CONCURRENCY: ${{ inputs.copilot-concurrency }}
           CONTAINER_CONCURRENCY: ${{ inputs.container-concurrency }}
           COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
-          DOCKER_IMAGE: ${{ inputs.docker-image || 'node:26.10.0-slim' }}
           RUN_DATE: ${{ needs.plan.outputs.run-date }}
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: script/run-experiment.sh "${{ inputs.experiment }}" shard

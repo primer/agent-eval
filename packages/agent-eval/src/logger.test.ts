@@ -1,6 +1,22 @@
 import pino, {type LogFn} from 'pino'
 import {describe, expect, expectTypeOf, test, vi} from 'vitest'
-import {debug, error, fatal, getLogger, info, span, trace, warn, withLogger} from './logger'
+import {debug, error, fatal, getLogger, info, parseLogFormat, span, trace, warn, withLogger} from './logger'
+
+describe('parseLogFormat', () => {
+  test.each([undefined, ''])('defaults to pretty for %j', value => {
+    expect(parseLogFormat(value)).toBe('pretty')
+  })
+
+  test.each(['pretty', 'json'])('accepts %s', value => {
+    expect(parseLogFormat(value)).toBe(value)
+  })
+
+  test('rejects unknown formats', () => {
+    expect(() => {
+      return parseLogFormat('yaml')
+    }).toThrow('Invalid AGENT_EVAL_LOG_FORMAT "yaml". Expected one of: pretty, json')
+  })
+})
 
 describe('getLogger', () => {
   test('returns the default logger disabled during tests', () => {

@@ -87,6 +87,14 @@ image (default: package default Node image).
 | `--token <token>`                 | Run and plan run; prefer `COPILOT_GITHUB_TOKEN`      |
 | `--log-level <level>`             | Root option; `info`                                  |
 
+Set `AGENT_EVAL_LOG_FORMAT` to choose the log format. It accepts `pretty`
+(default, including in CI) or `json` for newline-delimited JSON. Other values
+cause a startup error.
+
+```sh
+AGENT_EVAL_LOG_FORMAT=json npx agent-eval experiment run my-experiment
+```
+
 Concurrency values must be positive integers. Copilot concurrency limits active
 sessions; container concurrency limits active trial containers. Both apply per
 process, so sharding multiplies the aggregate limits. The scenario image cache

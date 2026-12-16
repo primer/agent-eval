@@ -281,19 +281,52 @@ async function findImage(tagName: string): Promise<ImageBuild | null> {
 }
 
 /**
- * Returns the layer digests of the local image tagged `tagName`, or `null`
- * when it does not exist.
+ * Returns the ID of the local image tagged `tagName`, or `null` when it does
+ * not exist.
  */
-async function getImageLayers(tagName: string): Promise<ReadonlyArray<string> | null> {
+async function getImageId(tagName: string): Promise<string | null> {
   try {
     const info = await docker.getImage(tagName).inspect()
-    return info.RootFS.Layers ?? []
+    return info.Id
   } catch (error) {
     if (isDockerNotFoundError(error)) {
       return null
     }
     throw error
   }
+}
+
+/**
+ * Pulls `tagName` and returns the ID of the pulled image.
+ */
+async function pullImage(tagName: string): Promise<string> {
+  const stream = await docker.pull(tagName)
+  await new Promise<void>((resolve, reject) => {
+    // Docker reports failed pulls as progress events, not stream errors
+    let pullError: string | undefined
+
+    docker.modem.followProgress(
+      stream,
+      error => {
+        if (error) {
+          reject(error)
+        } else if (pullError !== undefined) {
+          reject(new Error(`Failed to pull image ${tagName}: ${pullError}`))
+        } else {
+          resolve()
+        }
+      },
+      (event: BuildProgressEvent) => {
+        pullError ??= event.errorDetail?.message ?? event.error
+      },
+    )
+  })
+
+  const id = await getImageId(tagName)
+  if (id === null) {
+    throw new Error(`Pulled image ${tagName} is not available locally`)
+  }
+  return id
 }
 
 /**
@@ -740,12 +773,13 @@ export {
   pruneRunImages,
   exec,
   findImage,
+  getImageId,
   getImageLabels,
-  getImageLayers,
   getImageTag,
   getImageReference,
   isDockerOutOfSpaceError,
   logDockerInventory,
+  pullImage,
   saveImage,
 }
 export type {ImageBuild, RunningContainer}

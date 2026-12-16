@@ -9,7 +9,7 @@ import type {Trial} from './trial/trial'
 import type {RunTrialResult} from './trial/run'
 import {runTrial} from './trial/run'
 import {buildScenarioImage, removeScenarioImage, type Scenario} from './scenario/scenario'
-import {isDockerOutOfSpaceError, logDockerInventory, pruneRunImages} from './docker'
+import {checkContainerResources, isDockerOutOfSpaceError, logDockerInventory, pruneRunImages} from './docker'
 import {selectShard, type Shard} from './shard'
 
 /**
@@ -110,6 +110,8 @@ async function runPlan<T extends Trial>({
     plan.trials.length,
     plan.trials.map(trial => trial.id),
   )
+
+  await checkContainerResources(containerResources ?? {})
 
   const copilotQueue = new Queue({
     concurrency: copilotConcurrency,

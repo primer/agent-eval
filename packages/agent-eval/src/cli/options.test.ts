@@ -85,8 +85,8 @@ test.each(['0', '5m', '-1g', '4gb', 'large', ''])('rejects container memory %j',
   )
 })
 
-test.each(['0', '0.001', '-1', 'two', ''])('rejects container CPUs %j', cpus => {
+test.each(['0', '0.001', '-1', 'two', '', '10000000'])('rejects container CPUs %j', cpus => {
   expect(() => getContainerResources({'container-cpus': cpus})).toThrow(
-    `Expected --container-cpus to be a number of at least 0.01, received: ${JSON.stringify(cpus)}`,
+    `Expected --container-cpus to be a number from 0.01 to 9007199, received: ${JSON.stringify(cpus)}`,
   )
 })

@@ -5,6 +5,7 @@ import {statfs} from 'node:fs/promises'
 import {afterEach, beforeEach, expect, test, vi} from 'vitest'
 import {
   buildImageFromDockerfile,
+  checkContainerResources,
   createContainer,
   getRunImageLabels,
   isDockerOutOfSpaceError,
@@ -525,4 +526,40 @@ test.each([
   await removeContainer(running)
 
   expect(create.mock.calls[0]![0].HostConfig).toEqual(expected)
+})
+
+test.each([
+  {
+    name: 'skips Docker when no limits are set',
+    resources: {},
+    info: undefined,
+    error: undefined,
+  },
+  {
+    name: 'accepts limits that Docker supports',
+    resources: {memoryBytes: 512 * 1024 ** 2, cpus: 4},
+    info: {NCPU: 4, MemoryLimit: true},
+    error: undefined,
+  },
+  {
+    name: 'rejects memory limits that Docker would drop',
+    resources: {memoryBytes: 512 * 1024 ** 2},
+    info: {NCPU: 4, MemoryLimit: false},
+    error: 'Cannot limit container memory because Docker does not support memory limits on this host',
+  },
+  {
+    name: 'rejects more CPUs than Docker has',
+    resources: {cpus: 4.5},
+    info: {NCPU: 4, MemoryLimit: true},
+    error: 'Cannot limit containers to 4.5 CPUs because Docker has 4 CPUs available',
+  },
+])('checkContainerResources $name', async ({resources, info, error}) => {
+  const getInfo = vi.mocked(Docker.prototype.info).mockResolvedValue(info)
+
+  if (error === undefined) {
+    await expect(checkContainerResources(resources)).resolves.toBeUndefined()
+  } else {
+    await expect(checkContainerResources(resources)).rejects.toThrow(error)
+  }
+  expect(getInfo).toHaveBeenCalledTimes(info === undefined ? 0 : 1)
 })

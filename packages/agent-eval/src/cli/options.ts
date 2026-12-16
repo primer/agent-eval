@@ -48,6 +48,8 @@ const MEMORY_UNITS = {
 // Docker rejects memory limits below 6 MiB and CPU limits below 0.01
 const MIN_CONTAINER_MEMORY_BYTES = 6 * MEMORY_UNITS.m
 const MIN_CONTAINER_CPUS = 0.01
+// Docker receives CPU limits as an integer number of nanoCPUs
+const MAX_CONTAINER_CPUS = Math.floor(Number.MAX_SAFE_INTEGER / 1e9)
 
 function getContainerMemoryValue(input: string): number {
   const match = /^(\d+(?:\.\d+)?)([bkmg])?$/i.exec(input.trim())
@@ -64,8 +66,10 @@ function getContainerMemoryValue(input: string): number {
 
 function getContainerCpusValue(input: string): number {
   const value = Number(input)
-  if (!/^\d+(?:\.\d+)?$/.test(input.trim()) || !(value >= MIN_CONTAINER_CPUS)) {
-    throw new Error(`Expected --container-cpus to be a number of at least 0.01, received: ${JSON.stringify(input)}`)
+  if (!/^\d+(?:\.\d+)?$/.test(input.trim()) || !(value >= MIN_CONTAINER_CPUS && value <= MAX_CONTAINER_CPUS)) {
+    throw new Error(
+      `Expected --container-cpus to be a number from ${MIN_CONTAINER_CPUS} to ${MAX_CONTAINER_CPUS}, received: ${JSON.stringify(input)}`,
+    )
   }
 
   return value

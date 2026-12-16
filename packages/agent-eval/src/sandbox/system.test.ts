@@ -7,6 +7,7 @@ import * as docker from '../docker'
 import {VirtualHost} from '../host'
 import {SystemSandbox} from './system'
 import {VirtualSandbox} from './virtual'
+import type {SandboxImage} from './images/sandbox'
 import type {LocalCopilotPluginSource} from './types'
 
 afterEach(() => {
@@ -330,6 +331,33 @@ test.each([
     expect.objectContaining({
       name: 'CommandError',
       message,
+    }),
+  )
+})
+
+test('creating a sandbox applies container resource limits', async () => {
+  const container = new Docker().getContainer('test')
+  const create = vi.spyOn(Docker.prototype, 'createContainer').mockResolvedValue(container)
+  vi.spyOn(container, 'start').mockResolvedValue(undefined)
+  vi.spyOn(container, 'remove').mockResolvedValue(undefined)
+
+  await using _sandbox = await SystemSandbox.create({
+    // A prebuilt image skips building the sandbox base image
+    dockerImage: {tagName: 'test'} as SandboxImage,
+    host: VirtualHost.create(),
+    resources: {
+      memoryBytes: 512 * 1024 ** 2,
+      cpus: 1.5,
+    },
+  })
+
+  expect(create).toHaveBeenCalledWith(
+    expect.objectContaining({
+      HostConfig: expect.objectContaining({
+        Memory: 512 * 1024 ** 2,
+        MemorySwap: 512 * 1024 ** 2,
+        NanoCpus: 1_500_000_000,
+      }),
     }),
   )
 })

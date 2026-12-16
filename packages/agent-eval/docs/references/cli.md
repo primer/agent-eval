@@ -100,10 +100,13 @@ trials run. All three values must be positive integers. Start small.
 `--container-memory` and `--container-cpus` limit each trial container.
 Memory accepts bytes or a size with a `k`, `m`, or `g` suffix, such as `512m`
 or `4g`, and must be at least `6m`. Swap is disabled, so a process that
-exceeds the memory limit is killed and the trial attempt fails. CPUs accept a
-decimal number of at least `0.01`, such as `1.5`, and cannot exceed the CPUs
-available to Docker. Without these options, trial containers share the
-host's resources.
+exceeds the memory limit is killed. The attempt fails and is retried only when
+the killed command fails the trial. For example, a killed walkthrough capture
+is logged and the trial continues. CPUs accept a decimal number of at least
+`0.01`, such as `1.5`. The run fails before building images when the CPU limit
+exceeds the CPUs available to Docker or when Docker cannot apply memory limits
+on the host. Without these options, trial containers share the host's
+resources.
 
 `--runner` accepts `copilot-cli` or `copilot-sdk`. It selects the backend for a
 standalone scenario run (default: `copilot-cli`) and filters trials in an existing

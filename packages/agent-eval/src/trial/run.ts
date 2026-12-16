@@ -236,13 +236,25 @@ const verifyStage = {
 
       info('[%s] Running check: %s', trial.id, check.name)
 
+      let checkMessages: Array<Message> | undefined
+      let messagesLoaded = false
       const checkRunResults = await check.run({
         logger: logger.child({
           trialId: trial.id,
           check: check.name,
         }),
         sandbox,
-        messages: structuredClone(messages),
+        get messages() {
+          if (!messagesLoaded) {
+            checkMessages = structuredClone(messages)
+            messagesLoaded = true
+          }
+          return checkMessages
+        },
+        set messages(value: Array<Message> | undefined) {
+          checkMessages = value
+          messagesLoaded = true
+        },
       })
 
       results.push(

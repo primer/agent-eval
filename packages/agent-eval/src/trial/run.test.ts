@@ -179,6 +179,7 @@ test.each(['copilot-cli', 'copilot-sdk'] as const)(
   async runner => {
     const fixture = await createLifecycleFixture(runner)
     await using sandbox = fixture.sandbox
+    using clone = vi.spyOn(globalThis, 'structuredClone')
     const event = {
       type: 'tool.execution_start',
       id: 'tool-event',
@@ -208,7 +209,10 @@ test.each(['copilot-cli', 'copilot-sdk'] as const)(
     fixture.trial.scenario.checks = [
       await parseCheckConfig(fixture.host, fixture.trial.scenario.directory, {
         name: 'normalize-arguments',
-        run({messages}) {
+        run(input) {
+          const {messages} = input
+          expect(input.messages).toBe(messages)
+          expect(structuredClone(messages)).toEqual(messages)
           const message = messages?.find(message => isMessageType(message, 'tool.execution_start'))
           if (message && typeof message.data.arguments === 'object') {
             message.data.arguments.skill = 'normalized'
@@ -216,6 +220,7 @@ test.each(['copilot-cli', 'copilot-sdk'] as const)(
           if (messages) {
             messages.length = 0
           }
+          expect(input.messages).toBe(messages)
           return {outcomes: []}
         },
       } satisfies CheckConfig),
@@ -245,8 +250,35 @@ test.each(['copilot-cli', 'copilot-sdk'] as const)(
     })
     expect(result.agent.sessions[0].messages[0]).toEqual(event)
     expect(JSON.parse(JSON.stringify(result.agent)).sessions[0].messages[0]).toEqual(event)
+    expect(clone).toHaveBeenCalledTimes(3)
   },
 )
+
+test.each(['parsed', 'direct'] as const)('runTrial does not clone unused messages for %s checks', async kind => {
+  const fixture = await createLifecycleFixture()
+  await using sandbox = fixture.sandbox
+  using clone = vi.spyOn(globalThis, 'structuredClone')
+  fixture.trial.scenario.checks = [
+    kind === 'parsed'
+      ? await parseCheckConfig(fixture.host, fixture.trial.scenario.directory, {
+          name: 'file-check',
+          run() {
+            return {outcomes: []}
+          },
+        })
+      : {
+          name: 'file-check',
+          files: [],
+          async run() {
+            return [{type: 'outcomes', outcomes: []}]
+          },
+        },
+  ]
+
+  await runTrial({...fixture, sandbox})
+
+  expect(clone).not.toHaveBeenCalled()
+})
 
 test.each([
   [{name: 'gpt-5.5', reasoningEffort: 'high'}, '--reasoning-effort'],

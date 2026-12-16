@@ -4,6 +4,70 @@ import {VirtualHost} from './host'
 import {logger} from './logger'
 import {VirtualSandbox} from './sandbox'
 
+test('parsed check wrappers do not read unused session messages', async () => {
+  let reads = 0
+  const run: CheckConfigRun = async () => ({outcomes: []})
+  const check = await parseCheckConfig(VirtualHost.create(), '/scenario', {name: 'file-check', run})
+  await using sandbox = await VirtualSandbox.create()
+
+  await check.run({
+    logger,
+    sandbox,
+    get messages() {
+      reads++
+      return []
+    },
+  })
+
+  expect(reads).toBe(0)
+})
+
+test.each([undefined, []])('parsed check wrappers cache session messages on first access: %j', async expected => {
+  let reads = 0
+  const run: CheckConfigRun = async input => {
+    const messages = input.messages
+    expect(messages).toEqual(expected)
+    expect(input.messages).toBe(messages)
+    const replacement: NonNullable<typeof messages> = []
+    input.messages = replacement
+    expect(input.messages).toBe(replacement)
+    return {outcomes: []}
+  }
+  const check = await parseCheckConfig(VirtualHost.create(), '/scenario', {name: 'events', run})
+  await using sandbox = await VirtualSandbox.create()
+
+  await check.run({
+    logger,
+    sandbox,
+    get messages() {
+      reads++
+      return expected
+    },
+  })
+
+  expect(reads).toBe(1)
+})
+
+test('parsed check wrappers propagate errors when session messages are requested', async () => {
+  const error = new Error('Cannot read transcript')
+  const run: CheckConfigRun = async ({messages}) => {
+    expect(messages).toEqual([])
+    return {outcomes: []}
+  }
+  const check = await parseCheckConfig(VirtualHost.create(), '/scenario', {name: 'events', run})
+  await using sandbox = await VirtualSandbox.create()
+
+  await expect(
+    check.run({
+      logger,
+      sandbox,
+      get messages(): [] {
+        throw error
+      },
+    }),
+  ).rejects.toBe(error)
+})
+
 test('check runs preserve an outcomes array with a status for each file', async () => {
   const result = {
     type: 'outcomes' as const,

@@ -5,6 +5,8 @@ import {z} from 'zod'
 import {debug, error as logError, info, warn} from './logger'
 import {createHash} from 'node:crypto'
 import {statfs} from 'node:fs/promises'
+import {createWriteStream} from 'node:fs'
+import {pipeline} from 'node:stream/promises'
 
 const docker = new Docker()
 
@@ -259,6 +261,80 @@ async function buildImageFromDockerfile(dockerfile: string, options: ImageBuildO
     ...options,
     dockerfile: 'Dockerfile',
   })
+}
+
+/**
+ * Returns the local image tagged `tagName`, or `null` when it does not exist.
+ */
+async function findImage(tagName: string): Promise<ImageBuild | null> {
+  try {
+    await docker.getImage(tagName).inspect()
+    return {
+      tagName,
+    }
+  } catch (error) {
+    if (isDockerNotFoundError(error)) {
+      return null
+    }
+    throw error
+  }
+}
+
+/**
+ * Returns the ID of the local image tagged `tagName`, or `null` when it does
+ * not exist.
+ */
+async function getImageId(tagName: string): Promise<string | null> {
+  try {
+    const info = await docker.getImage(tagName).inspect()
+    return info.Id
+  } catch (error) {
+    if (isDockerNotFoundError(error)) {
+      return null
+    }
+    throw error
+  }
+}
+
+/**
+ * Pulls `tagName` and returns the ID of the pulled image.
+ */
+async function pullImage(tagName: string): Promise<string> {
+  const stream = await docker.pull(tagName)
+  await new Promise<void>((resolve, reject) => {
+    // Docker reports failed pulls as progress events, not stream errors
+    let pullError: string | undefined
+
+    docker.modem.followProgress(
+      stream,
+      error => {
+        if (error) {
+          reject(error)
+        } else if (pullError !== undefined) {
+          reject(new Error(`Failed to pull image ${tagName}: ${pullError}`))
+        } else {
+          resolve()
+        }
+      },
+      (event: BuildProgressEvent) => {
+        pullError ??= event.errorDetail?.message ?? event.error
+      },
+    )
+  })
+
+  const id = await getImageId(tagName)
+  if (id === null) {
+    throw new Error(`Pulled image ${tagName} is not available locally`)
+  }
+  return id
+}
+
+/**
+ * Writes `image` to `outputPath` as a tarball that `docker load` accepts.
+ */
+async function saveImage(image: ImageBuild, outputPath: string): Promise<void> {
+  const stream = await docker.getImage(image.tagName).get()
+  await pipeline(stream, createWriteStream(outputPath))
 }
 
 async function getImageLabels(image: ImageBuild): Promise<Readonly<Record<string, string>>> {
@@ -696,10 +772,14 @@ export {
   getRunImageLabels,
   pruneRunImages,
   exec,
+  findImage,
+  getImageId,
   getImageLabels,
   getImageTag,
   getImageReference,
   isDockerOutOfSpaceError,
   logDockerInventory,
+  pullImage,
+  saveImage,
 }
 export type {ImageBuild, RunningContainer}

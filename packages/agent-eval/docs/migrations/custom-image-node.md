@@ -28,8 +28,6 @@ export default defineConfig({
 })
 ```
 
-Apply the same change to images passed with `--docker-image`.
-
 ## Verification
 
 - Run `docker run --rm <image> node --version` and confirm that it reports a

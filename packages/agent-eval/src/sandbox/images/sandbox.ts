@@ -1,19 +1,28 @@
 import {
   buildImageFromDockerfile,
+  findImage,
+  getImageId,
   getImageLabels,
   getImageReference,
   getImageTag,
+  pullImage,
   removeImage,
   type ImageBuild,
 } from '../../docker'
 import {debug, info} from '../../logger'
-import {getToolsImageBuild} from './tools'
+import {getToolsImageBuild, getToolsImageReference} from './tools'
 
 /**
  * Identifies images built from a shared sandbox base. The value is the base
  * image reference, so outdated bases are not mistaken for the current one.
  */
 const SANDBOX_BASE_LABEL = 'dev.primer.agent-eval.sandbox-base'
+
+/**
+ * The ID of the image that a sandbox base was built from, so that a base image
+ * rebuilt under the same tag is detected.
+ */
+const SANDBOX_PARENT_LABEL = 'dev.primer.agent-eval.sandbox-parent'
 
 const SANDBOX_INSTRUCTIONS = `COPY --from=tools /opt/agent-eval /opt/agent-eval
 
@@ -65,7 +74,9 @@ FROM \${BASE_IMAGE}
 const BASE_DOCKERFILE = `${PREAMBLE}
 ${SANDBOX_INSTRUCTIONS}
 ARG SANDBOX_BASE_IMAGE
+ARG SANDBOX_PARENT_IMAGE
 LABEL ${SANDBOX_BASE_LABEL}="\${SANDBOX_BASE_IMAGE}"
+LABEL ${SANDBOX_PARENT_LABEL}="\${SANDBOX_PARENT_IMAGE}"
 `
 
 const FALLBACK_DOCKERFILE = `${PREAMBLE}
@@ -113,10 +124,9 @@ type GetSandboxBaseImageOptions = {
  * Builds the shared sandbox base for a Node.js image once per process.
  */
 async function getSandboxBaseImage({baseImage}: GetSandboxBaseImageOptions): Promise<SandboxImage> {
-  const toolsImage = await getToolsImageBuild()
   const buildargs = {
     BASE_IMAGE: baseImage,
-    TOOLS_IMAGE: toolsImage.tagName,
+    TOOLS_IMAGE: await getToolsImageReference(),
   }
   const reference = getImageReference({
     name: 'agent-eval/sandbox-base',
@@ -125,11 +135,27 @@ async function getSandboxBaseImage({baseImage}: GetSandboxBaseImageOptions): Pro
   })
 
   return buildOnce(reference, async () => {
+    // The reference hashes the base image name, not its contents, so an
+    // existing image is reused only if it was built from the local base image
+    const existing = await findImage(reference)
+    if (existing !== null) {
+      const parentId = await getImageId(baseImage)
+      const labels = await getImageLabels(existing)
+      if (parentId === null || labels[SANDBOX_PARENT_LABEL] === parentId) {
+        info('Using existing sandbox base image: %s', reference)
+        return toSandboxImage(existing)
+      }
+      info('Rebuilding sandbox base image %s because %s changed', reference, baseImage)
+    }
+
+    await getToolsImageBuild()
+    const parentId = (await getImageId(baseImage)) ?? (await pullImage(baseImage))
     info('Building sandbox base image: %s', reference)
     const image = await buildImageFromDockerfile(BASE_DOCKERFILE, {
       buildargs: {
         ...buildargs,
         SANDBOX_BASE_IMAGE: reference,
+        SANDBOX_PARENT_IMAGE: parentId,
       },
       t: reference,
     })

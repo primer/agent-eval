@@ -1,7 +1,7 @@
 import {
   buildImageFromDockerfile,
-  findImage,
   getImageLabels,
+  getImageLayers,
   getImageReference,
   getImageTag,
   removeImage,
@@ -106,6 +106,15 @@ function buildOnce(reference: string, build: () => Promise<SandboxImage>): Promi
   return promise
 }
 
+function isLayerPrefix(prefix: ReadonlyArray<string>, layers: ReadonlyArray<string>): boolean {
+  return (
+    prefix.length <= layers.length &&
+    prefix.every((layer, index) => {
+      return layers[index] === layer
+    })
+  )
+}
+
 type GetSandboxBaseImageOptions = {
   baseImage: string
 }
@@ -125,12 +134,18 @@ async function getSandboxBaseImage({baseImage}: GetSandboxBaseImageOptions): Pro
   })
 
   return buildOnce(reference, async () => {
-    // The reference is content-addressed, so an existing image (for example,
-    // one restored with `docker load`) matches what this build would produce
-    const existing = await findImage(reference)
+    // The reference hashes the base image name, not its contents, so an
+    // existing image is reused only if it still contains the local base image
+    const existing = await getImageLayers(reference)
     if (existing !== null) {
-      info('Using existing sandbox base image: %s', reference)
-      return toSandboxImage(existing)
+      const parent = await getImageLayers(baseImage)
+      if (parent === null || isLayerPrefix(parent, existing)) {
+        info('Using existing sandbox base image: %s', reference)
+        return toSandboxImage({
+          tagName: reference,
+        })
+      }
+      info('Rebuilding sandbox base image %s because %s changed', reference, baseImage)
     }
 
     await getToolsImageBuild()

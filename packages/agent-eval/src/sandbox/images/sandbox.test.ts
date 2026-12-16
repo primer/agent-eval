@@ -1,5 +1,5 @@
 import {afterEach, expect, test, vi} from 'vitest'
-import {buildImageFromDockerfile, findImage, getImageLabels, removeImage} from '../../docker'
+import {buildImageFromDockerfile, getImageLabels, getImageLayers, removeImage} from '../../docker'
 import {getToolsImageBuild} from './tools'
 import {getSandboxBaseImage, getSandboxImage, removeSandboxImage, SANDBOX_BASE_LABEL} from './sandbox'
 
@@ -10,7 +10,7 @@ vi.mock('../../docker', async importOriginal => {
     buildImageFromDockerfile: vi.fn<typeof original.buildImageFromDockerfile>(async (_dockerfile, options) => {
       return {tagName: options.t}
     }),
-    findImage: vi.fn<typeof original.findImage>(async () => {
+    getImageLayers: vi.fn<typeof original.getImageLayers>(async () => {
       return null
     }),
     getImageLabels: vi.fn<typeof original.getImageLabels>(async () => {
@@ -33,6 +33,9 @@ vi.mock('./tools', () => {
 
 afterEach(() => {
   vi.clearAllMocks()
+  vi.mocked(getImageLayers).mockImplementation(async () => {
+    return null
+  })
 })
 
 test('builds a labeled sandbox base once with walkthrough tools, mise, a writable workspace, and the npm executable path', async () => {
@@ -70,17 +73,32 @@ test('builds a labeled sandbox base once with walkthrough tools, mise, a writabl
   expect(dockerfile).toContain('WORKDIR /home/sandbox/workspace')
 })
 
-test('uses an existing sandbox base image without building it or the tools image', async () => {
-  vi.mocked(findImage).mockImplementationOnce(async tagName => {
-    return {tagName}
+test.each<{name: string; baseImage: string; parent: ReadonlyArray<string> | null}>([
+  {name: 'is not available locally', baseImage: 'node:prebuilt-missing', parent: null},
+  {name: 'is unchanged', baseImage: 'node:prebuilt-unchanged', parent: ['sha256:node']},
+])('uses an existing sandbox base image without building when the base image $name', async ({baseImage, parent}) => {
+  vi.mocked(getImageLayers).mockImplementation(async tagName => {
+    return tagName === baseImage ? parent : ['sha256:node', 'sha256:sandbox']
   })
 
-  const base = await getSandboxBaseImage({baseImage: 'node:prebuilt-slim'})
+  const base = await getSandboxBaseImage({baseImage})
 
   expect(base.tagName).toMatch(/^agent-eval\/sandbox-base:[a-f0-9]{16}$/)
-  expect(findImage).toHaveBeenCalledExactlyOnceWith(base.tagName)
   expect(buildImageFromDockerfile).not.toHaveBeenCalled()
   expect(getToolsImageBuild).not.toHaveBeenCalled()
+})
+
+test('rebuilds an existing sandbox base image when its base image is rebuilt under the same tag', async () => {
+  const baseImage = 'local-node:dev'
+  vi.mocked(getImageLayers).mockImplementation(async tagName => {
+    return tagName === baseImage ? ['sha256:rebuilt-node'] : ['sha256:node', 'sha256:sandbox']
+  })
+
+  const base = await getSandboxBaseImage({baseImage})
+
+  expect(buildImageFromDockerfile).toHaveBeenCalledOnce()
+  expect(vi.mocked(buildImageFromDockerfile).mock.calls[0]![1].t).toBe(base.tagName)
+  expect(getToolsImageBuild).toHaveBeenCalledOnce()
 })
 
 test('uses an image built from the sandbox base without adding sandbox layers', async () => {

@@ -281,6 +281,22 @@ async function findImage(tagName: string): Promise<ImageBuild | null> {
 }
 
 /**
+ * Returns the layer digests of the local image tagged `tagName`, or `null`
+ * when it does not exist.
+ */
+async function getImageLayers(tagName: string): Promise<ReadonlyArray<string> | null> {
+  try {
+    const info = await docker.getImage(tagName).inspect()
+    return info.RootFS.Layers ?? []
+  } catch (error) {
+    if (isDockerNotFoundError(error)) {
+      return null
+    }
+    throw error
+  }
+}
+
+/**
  * Writes `image` to `outputPath` as a tarball that `docker load` accepts.
  */
 async function saveImage(image: ImageBuild, outputPath: string): Promise<void> {
@@ -725,6 +741,7 @@ export {
   exec,
   findImage,
   getImageLabels,
+  getImageLayers,
   getImageTag,
   getImageReference,
   isDockerOutOfSpaceError,

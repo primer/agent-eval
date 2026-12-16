@@ -54,6 +54,8 @@ const DEFAULT_MCP_CONFIG: McpConfigFile = {
 // rooted here
 const CGROUP_DIR = '/sys/fs/cgroup'
 
+const RESOURCE_USAGE_TIMEOUT_MS = 10_000
+
 /**
  * Parses a cgroup byte count. Returns `undefined` for missing files and for
  * `max`, which means the value is unlimited.
@@ -104,25 +106,39 @@ class SystemSandbox implements Sandbox {
   }
 
   async #logResourceUsage(): Promise<void> {
+    // Removing the container ends any pending reads, so a stalled read must not
+    // keep the container (and its slot) alive
+    let timeout: NodeJS.Timeout | undefined
     try {
-      const [memoryPeak, memoryMax, memoryEvents, writableLayerBytes] = await Promise.all([
-        this.#readCgroupFile('memory.peak'),
-        this.#readCgroupFile('memory.max'),
-        this.#readCgroupFile('memory.events'),
-        getContainerWritableLayerBytes(this.#container),
+      const usage = await Promise.race([
+        this.#readResourceUsage(),
+        new Promise<never>((_, reject) => {
+          timeout = setTimeout(() => {
+            reject(new Error(`Timed out after ${RESOURCE_USAGE_TIMEOUT_MS}ms`))
+          }, RESOURCE_USAGE_TIMEOUT_MS)
+        }),
       ])
-      info(
-        {
-          containerId: this.#container.id.slice(0, 12),
-          memoryPeakBytes: parseByteCount(memoryPeak),
-          memoryLimitBytes: parseByteCount(memoryMax),
-          oomKills: parseOomKills(memoryEvents),
-          writableLayerBytes,
-        },
-        'Container resource usage',
-      )
+      info(usage, 'Container resource usage')
     } catch (err) {
       warn({err}, 'Failed to read container resource usage')
+    } finally {
+      clearTimeout(timeout)
+    }
+  }
+
+  async #readResourceUsage() {
+    const [memoryPeak, memoryMax, memoryEvents, writableLayerBytes] = await Promise.all([
+      this.#readCgroupFile('memory.peak'),
+      this.#readCgroupFile('memory.max'),
+      this.#readCgroupFile('memory.events'),
+      getContainerWritableLayerBytes(this.#container),
+    ])
+    return {
+      containerId: this.#container.id.slice(0, 12),
+      memoryPeakBytes: parseByteCount(memoryPeak),
+      memoryLimitBytes: parseByteCount(memoryMax),
+      oomKills: parseOomKills(memoryEvents),
+      writableLayerBytes,
     }
   }
 

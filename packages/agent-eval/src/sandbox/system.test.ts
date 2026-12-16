@@ -20,6 +20,12 @@ async function createSandbox(host = VirtualHost.create()) {
   vi.spyOn(container, 'start').mockResolvedValue(undefined)
   vi.spyOn(container, 'remove').mockResolvedValue(undefined)
   vi.spyOn(Docker.prototype, 'listContainers').mockResolvedValue([])
+  // Disposal reads resource usage; tests that check it override this response
+  vi.spyOn(docker, 'exec').mockResolvedValue({
+    stdout: '',
+    stderr: 'No such file or directory',
+    exitCode: 1,
+  })
   const running = await docker.createContainer({image: {tagName: 'test'}})
 
   return {
@@ -381,4 +387,25 @@ test('disposing a sandbox removes its container when resource usage is unavailab
 
   expect(warn).toHaveBeenCalledWith({err: failure}, 'Failed to read container resource usage')
   expect(container.remove).toHaveBeenCalledWith({force: true})
+})
+
+test('disposing a sandbox removes its container when reading resource usage stalls', async () => {
+  vi.useFakeTimers()
+  try {
+    const {container, sandbox} = await createSandbox()
+    vi.mocked(docker.exec).mockReturnValue(new Promise(() => {}))
+    const warn = vi.spyOn(logger, 'warn')
+
+    const disposal = sandbox[Symbol.asyncDispose]()
+    await vi.advanceTimersByTimeAsync(10_000)
+    await disposal
+
+    expect(warn).toHaveBeenCalledWith(
+      {err: expect.objectContaining({message: 'Timed out after 10000ms'})},
+      'Failed to read container resource usage',
+    )
+    expect(container.remove).toHaveBeenCalledWith({force: true})
+  } finally {
+    vi.useRealTimers()
+  }
 })

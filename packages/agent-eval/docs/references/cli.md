@@ -95,6 +95,13 @@ container concurrency plus one. Images build before trials take a container,
 so a cache size above container concurrency lets the next images build while
 trials run. All three values must be positive integers. Start small.
 
+To size these values for a machine, read the resource logs from a run. Each
+trial logs `Container resource usage` with its peak memory, memory limit,
+out-of-memory kills, and bytes written to the container. Each run then logs
+`Host resource usage` with the lowest available memory and free Docker disk
+space it sampled, and the peak number of active containers. With Docker
+Desktop, host memory does not include the Docker VM.
+
 `--runner` accepts `copilot-cli` or `copilot-sdk`. It selects the backend for a
 standalone scenario run (default: `copilot-cli`) and filters trials in an existing
 plan (omitted: all configured runners). Configure

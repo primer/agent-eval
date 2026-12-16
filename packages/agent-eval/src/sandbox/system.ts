@@ -41,13 +41,37 @@ import type {
 import {DefaultHost, type Host} from '../host'
 import {VirtualSandbox} from './virtual'
 import {resolveContainerPath} from './path'
-import {debug, info} from '../logger'
-import {createContainer, removeContainer, exec, type RunningContainer} from '../docker'
+import {debug, info, warn} from '../logger'
+import {createContainer, removeContainer, exec, getContainerWritableLayerBytes, type RunningContainer} from '../docker'
 import {getSandboxBaseImage} from './images/sandbox'
 import {globInContainer} from './glob'
 
 const DEFAULT_MCP_CONFIG: McpConfigFile = {
   mcpServers: {},
+}
+
+// With cgroup v2, Docker gives each container a private cgroup namespace
+// rooted here
+const CGROUP_DIR = '/sys/fs/cgroup'
+
+/**
+ * Parses a cgroup byte count. Returns `undefined` for missing files and for
+ * `max`, which means the value is unlimited.
+ */
+function parseByteCount(value: string | undefined): number | undefined {
+  const trimmed = value?.trim()
+  if (trimmed === undefined || !/^\d+$/.test(trimmed)) {
+    return undefined
+  }
+  return Number(trimmed)
+}
+
+function parseOomKills(events: string | undefined): number | undefined {
+  const match = events === undefined ? null : /^oom_kill (\d+)$/m.exec(events)
+  if (!match) {
+    return undefined
+  }
+  return Number(match[1])
 }
 
 class SystemSandbox implements Sandbox {
@@ -75,7 +99,41 @@ class SystemSandbox implements Sandbox {
   }
 
   async [Symbol.asyncDispose]() {
+    await this.#logResourceUsage()
     await removeContainer(this.#container)
+  }
+
+  async #logResourceUsage(): Promise<void> {
+    try {
+      const [memoryPeak, memoryMax, memoryEvents, writableLayerBytes] = await Promise.all([
+        this.#readCgroupFile('memory.peak'),
+        this.#readCgroupFile('memory.max'),
+        this.#readCgroupFile('memory.events'),
+        getContainerWritableLayerBytes(this.#container),
+      ])
+      info(
+        {
+          containerId: this.#container.id.slice(0, 12),
+          memoryPeakBytes: parseByteCount(memoryPeak),
+          memoryLimitBytes: parseByteCount(memoryMax),
+          oomKills: parseOomKills(memoryEvents),
+          writableLayerBytes,
+        },
+        'Container resource usage',
+      )
+    } catch (err) {
+      warn({err}, 'Failed to read container resource usage')
+    }
+  }
+
+  async #readCgroupFile(name: string): Promise<string | undefined> {
+    const result = await execCommand(this.#container, 'cat', [path.posix.join(CGROUP_DIR, name)], {
+      allowNonZeroExitCode: true,
+    })
+    if (result.exitCode !== 0) {
+      return undefined
+    }
+    return result.stdout
   }
 
   async copy(sourcePath: string, destinationPath: string, options: CopyOptions = {}): Promise<void> {

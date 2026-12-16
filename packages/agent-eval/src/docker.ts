@@ -8,6 +8,7 @@ import {statfs} from 'node:fs/promises'
 import {createWriteStream} from 'node:fs'
 import os from 'node:os'
 import {pipeline} from 'node:stream/promises'
+import type {ContainerResources} from './sandbox/types'
 
 const docker = new Docker()
 
@@ -753,6 +754,7 @@ const terminationHandlers = {
 
 type CreateContainerOptions = Omit<Docker.ContainerCreateOptions, 'Image'> & {
   image: ImageBuild
+  resources?: ContainerResources
 }
 
 const RUNNING_CONTAINER: unique symbol = Symbol('RUNNING_CONTAINER')
@@ -761,7 +763,69 @@ type RunningContainer = Docker.Container & {
   readonly [RUNNING_CONTAINER]: true
 }
 
-async function createContainer({image, ...rest}: CreateContainerOptions): Promise<RunningContainer> {
+const DockerResourceSupportSchema = z
+  .object({
+    NCPU: z.number(),
+    MemoryLimit: z.boolean().optional(),
+    SwapLimit: z.boolean().optional(),
+    CpuCfsQuota: z.boolean().optional(),
+  })
+  .passthrough()
+
+/**
+ * Checks once that the Docker daemon can apply the container resource limits,
+ * so that an unsupported limit fails the run before any image builds instead of
+ * failing, or being dropped, for every trial.
+ */
+async function checkContainerResources({memoryBytes, cpus}: ContainerResources): Promise<void> {
+  if (memoryBytes === undefined && cpus === undefined) {
+    return
+  }
+
+  const support = DockerResourceSupportSchema.parse(await docker.info())
+  if (memoryBytes !== undefined && support.MemoryLimit === undefined) {
+    throw new Error('Cannot verify Docker memory limit support on this host')
+  }
+  // Without memory limit support, Docker drops the limit with only a warning
+  if (memoryBytes !== undefined && !support.MemoryLimit) {
+    throw new Error('Cannot limit container memory because Docker does not support memory limits on this host')
+  }
+  if (memoryBytes !== undefined && support.SwapLimit === undefined) {
+    throw new Error('Cannot verify Docker swap limit support on this host')
+  }
+  if (memoryBytes !== undefined && !support.SwapLimit) {
+    throw new Error('Cannot disable container swap because Docker does not support swap limits on this host')
+  }
+  if (cpus !== undefined && support.CpuCfsQuota === undefined) {
+    throw new Error('Cannot verify Docker CPU quota support on this host')
+  }
+  if (cpus !== undefined && !support.CpuCfsQuota) {
+    throw new Error('Cannot limit container CPUs because Docker does not support CPU quotas on this host')
+  }
+  if (cpus !== undefined && cpus > support.NCPU) {
+    throw new Error(`Cannot limit containers to ${cpus} CPUs because Docker has ${support.NCPU} CPUs available`)
+  }
+}
+
+function getResourceHostConfig({memoryBytes, cpus}: ContainerResources): Docker.HostConfig {
+  return {
+    // Matching the swap limit to the memory limit disables swap, so a process
+    // that exceeds the limit is killed instead of swapping
+    ...(memoryBytes === undefined
+      ? {}
+      : {
+          Memory: memoryBytes,
+          MemorySwap: memoryBytes,
+        }),
+    ...(cpus === undefined
+      ? {}
+      : {
+          NanoCpus: Math.round(cpus * 1e9),
+        }),
+  }
+}
+
+async function createContainer({image, resources = {}, ...rest}: CreateContainerOptions): Promise<RunningContainer> {
   const container = await docker.createContainer({
     Image: image.tagName,
     Cmd: ['sleep', 'infinity'],
@@ -769,6 +833,7 @@ async function createContainer({image, ...rest}: CreateContainerOptions): Promis
     ...rest,
     HostConfig: {
       AutoRemove: true,
+      ...getResourceHostConfig(resources),
       ...rest.HostConfig,
     },
   })
@@ -859,6 +924,7 @@ async function exec({container, ...rest}: ExecOptions): Promise<CommandResult> {
 }
 
 export {
+  checkContainerResources,
   createContainer,
   removeContainer,
   buildImage,

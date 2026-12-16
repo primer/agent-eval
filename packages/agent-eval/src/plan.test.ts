@@ -5,7 +5,7 @@ import {runPlan, selectPlanTrials} from './plan'
 import {buildScenarioImage, removeScenarioImage, type Scenario} from './scenario/scenario'
 import {runTrial} from './trial/run'
 import type {Trial} from './trial/trial'
-import {logDockerInventory, pruneRunImages} from './docker'
+import {checkContainerResources, logDockerInventory, pruneRunImages} from './docker'
 
 vi.mock('./docker', async importOriginal => {
   const original = await importOriginal<typeof import('./docker')>()
@@ -13,6 +13,7 @@ vi.mock('./docker', async importOriginal => {
     ...original,
     pruneRunImages: vi.fn(async () => {}),
     logDockerInventory: vi.fn(async () => {}),
+    checkContainerResources: vi.fn(async () => {}),
     monitorHostResources: vi.fn(() => {
       return {
         async [Symbol.asyncDispose]() {},
@@ -893,4 +894,46 @@ test('runPlan builds images owned by each run', async () => {
   expect(pruneRunImages).toHaveBeenCalledTimes(2)
   expect(pruneRunImages).toHaveBeenNthCalledWith(1, runs[0])
   expect(pruneRunImages).toHaveBeenNthCalledWith(2, runs[1])
+})
+
+test('runPlan creates each sandbox with the container resource limits', async () => {
+  const host = VirtualHost.create()
+  const createSandbox = vi.spyOn(host, 'createSandbox')
+  const containerResources = {memoryBytes: 4 * 1024 ** 3, cpus: 2}
+
+  await runPlan({
+    artifactsDirectory: '/artifacts',
+    copilotConcurrency: 1,
+    containerConcurrency: 1,
+    containerResources,
+    copilotToken: 'token',
+    host,
+    plan: {
+      trials: [createScenarioTrial('a-1', 'a')],
+    },
+  })
+
+  expect(createSandbox).toHaveBeenCalledWith(expect.objectContaining({resources: containerResources}))
+})
+
+test('runPlan rejects unsupported container resource limits before building images', async () => {
+  const failure = new Error('Cannot limit containers to 64 CPUs because Docker has 4 CPUs available')
+  vi.mocked(checkContainerResources).mockRejectedValueOnce(failure)
+
+  await expect(
+    runPlan({
+      artifactsDirectory: '/artifacts',
+      copilotConcurrency: 1,
+      containerConcurrency: 1,
+      containerResources: {cpus: 64},
+      copilotToken: 'token',
+      host: VirtualHost.create(),
+      plan: {
+        trials: [createScenarioTrial('a-1', 'a')],
+      },
+    }),
+  ).rejects.toBe(failure)
+
+  expect(buildScenarioImage).not.toHaveBeenCalled()
+  expect(runTrial).not.toHaveBeenCalled()
 })

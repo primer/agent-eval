@@ -2,9 +2,12 @@ import path from 'node:path'
 import Queue from 'p-queue'
 import pino from 'pino'
 import {expect, test, vi} from 'vitest'
+import {parseCheckConfig, type CheckConfig} from '../check'
+import {isMessageType} from '../copilot-cli'
 import {VirtualHost} from '../host'
 import {getLogger, withLogger} from '../logger'
 import {AGENTS_DIR, COPILOT_DIR, SKILLS_DIR, VirtualSandbox, type Sandbox} from '../sandbox'
+import {createToolCallCheck} from '../scenario/tool-call'
 import {ControlTreatment} from '../treatment'
 import {runTrial} from './run'
 import type {Trial} from './trial'
@@ -169,6 +172,112 @@ test('runTrial preserves failed evaluation data and saves artifacts when walkthr
   await expect(
     fixture.host.fs.promises.readFile(`${result.artifacts.workspaceDirectory}/package.json`, 'utf8'),
   ).resolves.toBe('{}')
+})
+
+test.each(['copilot-cli', 'copilot-sdk'] as const)(
+  'runTrial gives checks independent messages and preserves the transcript (runner: %s)',
+  async runner => {
+    const fixture = await createLifecycleFixture(runner)
+    await using sandbox = fixture.sandbox
+    using clone = vi.spyOn(globalThis, 'structuredClone')
+    const event = {
+      type: 'tool.execution_start',
+      id: 'tool-event',
+      timestamp: '2026-09-15T00:00:00.000Z',
+      parentId: '',
+      data: {
+        toolCallId: 'tool-call',
+        toolName: 'skill',
+        arguments: {skill: 'feedback'},
+        turnId: 'turn',
+        model: 'gpt-5.5',
+      },
+    }
+    const runCommand = fixture.runCommand.getMockImplementation()!
+    fixture.runCommand.mockImplementation(async (...call) => {
+      const [command, args = []] = call
+      const result = await runCommand(...call)
+      if (!isCopilotSdkRunner(command, args) && !args.includes('--usage-output-file')) {
+        return result
+      }
+
+      return {
+        ...result,
+        stdout: [JSON.stringify(event), result.stdout].join('\n'),
+      }
+    })
+    fixture.trial.scenario.checks = [
+      await parseCheckConfig(fixture.host, fixture.trial.scenario.directory, {
+        name: 'normalize-arguments',
+        run(input) {
+          const {messages} = input
+          expect(input.messages).toBe(messages)
+          expect(structuredClone(messages)).toEqual(messages)
+          const message = messages?.find(message => isMessageType(message, 'tool.execution_start'))
+          if (message && typeof message.data.arguments === 'object') {
+            message.data.arguments.skill = 'normalized'
+          }
+          if (messages) {
+            messages.length = 0
+          }
+          expect(input.messages).toBe(messages)
+          return {outcomes: []}
+        },
+      } satisfies CheckConfig),
+      await parseCheckConfig(
+        fixture.host,
+        fixture.trial.scenario.directory,
+        createToolCallCheck({
+          name: 'feedback-skill',
+          toolName: 'skill',
+          matchArguments: {skill: 'feedback'},
+        }),
+      ),
+    ]
+
+    const result = await runTrial({...fixture, sandbox})
+
+    expect(result.checks[1].result).toEqual({
+      type: 'outcomes',
+      outcomes: [
+        {
+          type: 'outcome',
+          id: 'tool-called',
+          status: 'passed',
+          annotations: [{message: 'Tool "skill" was requested'}],
+        },
+      ],
+    })
+    expect(result.agent.sessions[0].messages[0]).toEqual(event)
+    expect(JSON.parse(JSON.stringify(result.agent)).sessions[0].messages[0]).toEqual(event)
+    expect(clone).toHaveBeenCalledTimes(3)
+  },
+)
+
+test.each(['parsed', 'direct'] as const)('runTrial does not clone unused messages for %s checks', async kind => {
+  const fixture = await createLifecycleFixture()
+  await using sandbox = fixture.sandbox
+  using clone = vi.spyOn(globalThis, 'structuredClone')
+  fixture.trial.scenario.checks = [
+    kind === 'parsed'
+      ? await parseCheckConfig(fixture.host, fixture.trial.scenario.directory, {
+          name: 'file-check',
+          run() {
+            return {outcomes: []}
+          },
+        })
+      : {
+          name: 'file-check',
+          files: [],
+          async run() {
+            return [{type: 'outcomes', outcomes: []}]
+          },
+        },
+  ]
+
+  await runTrial({...fixture, sandbox})
+
+  expect(clone).not.toHaveBeenCalled()
 })
 
 test.each([

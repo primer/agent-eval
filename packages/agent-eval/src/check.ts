@@ -1,5 +1,6 @@
 import path from 'node:path'
 import * as z from 'zod/mini'
+import type {Message} from './copilot-cli'
 import {SandboxSchema} from './sandbox'
 import type {Host} from './host'
 import type {Logger} from './logger'
@@ -63,12 +64,43 @@ const CheckFileSchema = z.object({
 
 const CheckFilesSchema = z.array(CheckFileSchema)
 
+const CheckRunContextSchema = z.object({
+  logger: z.custom<Logger>(),
+  sandbox: SandboxSchema,
+  stagedFiles: z.optional(CheckFilesSchema),
+})
+
+const CheckMessagesSchema = z.optional(z.array(z.custom<Message>()))
+
+type CheckRunInput = z.infer<typeof CheckRunContextSchema> & {
+  messages?: Array<Message>
+}
+
 const CheckRunInputSchema = z.tuple([
-  z.object({
-    logger: z.custom<Logger>(),
-    sandbox: SandboxSchema,
-    stagedFiles: z.optional(CheckFilesSchema),
-  }),
+  z.pipe(
+    z.custom<CheckRunInput>(input => typeof input === 'object' && input !== null),
+    z.transform((input): CheckRunInput => {
+      const context = CheckRunContextSchema.parse(input)
+      let messages: Array<Message> | undefined
+      let loaded = false
+
+      // Preserve lazy message access through both function input parsers.
+      return {
+        ...context,
+        get messages() {
+          if (!loaded) {
+            messages = CheckMessagesSchema.parse(input.messages)
+            loaded = true
+          }
+          return messages
+        },
+        set messages(value: Array<Message> | undefined) {
+          messages = value
+          loaded = true
+        },
+      }
+    }),
+  ),
 ])
 
 type CheckRun = (...args: z.infer<typeof CheckRunInputSchema>) => Promise<z.infer<typeof CheckRunReturnSchema>>
@@ -242,7 +274,17 @@ async function parseCheckConfig(host: Host, directory: string, json: unknown): P
   return {
     ...result.data,
     run: CheckRunSchema.parse(async (input: Parameters<CheckRun>[0]) => {
-      const results = await result.data.run({...input, stagedFiles: result.data.files})
+      const results = await result.data.run({
+        logger: input.logger,
+        sandbox: input.sandbox,
+        stagedFiles: result.data.files,
+        get messages() {
+          return input.messages
+        },
+        set messages(value: Array<Message> | undefined) {
+          input.messages = value
+        },
+      })
       const groups = Array.isArray(results) ? results : [results]
       return groups.map(group => {
         return parseCheckRunResult(group)

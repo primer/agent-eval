@@ -574,15 +574,33 @@ test.each([
     error: undefined,
   },
   {
-    name: 'accepts omitted capability fields for compatibility',
-    resources: {memoryBytes: 512 * 1024 ** 2, cpus: 1},
-    info: {NCPU: 4},
+    name: 'accepts omitted memory capabilities when only CPUs are limited',
+    resources: {cpus: 1},
+    info: {NCPU: 4, CpuCfsQuota: true},
     error: undefined,
+  },
+  {
+    name: 'rejects a memory limit when memory support is not reported',
+    resources: {memoryBytes: 512 * 1024 ** 2},
+    info: {NCPU: 4, SwapLimit: true},
+    error: 'Cannot verify Docker memory limit support on this host',
+  },
+  {
+    name: 'rejects a memory limit when swap support is not reported',
+    resources: {memoryBytes: 512 * 1024 ** 2},
+    info: {NCPU: 4, MemoryLimit: true},
+    error: 'Cannot verify Docker swap limit support on this host',
+  },
+  {
+    name: 'rejects a CPU limit when quota support is not reported',
+    resources: {cpus: 1},
+    info: {NCPU: 4},
+    error: 'Cannot verify Docker CPU quota support on this host',
   },
   {
     name: 'rejects more CPUs than Docker has',
     resources: {cpus: 4.5},
-    info: {NCPU: 4, MemoryLimit: true},
+    info: {NCPU: 4, CpuCfsQuota: true},
     error: 'Cannot limit containers to 4.5 CPUs because Docker has 4 CPUs available',
   },
 ])('checkContainerResources $name', async ({resources, info, error}) => {

@@ -12,6 +12,9 @@ import {
   copilotConcurrencyOption,
   containerConcurrencyOption,
   scenarioImageCacheSizeOption,
+  containerMemoryOption,
+  containerCpusOption,
+  getContainerResources,
   getConcurrencyValue,
   getCopilotToken,
   getOutputPath,
@@ -156,6 +159,8 @@ const scenarioCommand = defineCommand({
         'copilot-concurrency': copilotConcurrencyOption,
         'container-concurrency': containerConcurrencyOption,
         'scenario-image-cache-size': scenarioImageCacheSizeOption,
+        'container-memory': containerMemoryOption,
+        'container-cpus': containerCpusOption,
         name: {
           type: 'positional',
           description: 'The name of the scenario',
@@ -175,6 +180,7 @@ const scenarioCommand = defineCommand({
           args['scenario-image-cache-size'] === undefined
             ? undefined
             : getConcurrencyValue(args['scenario-image-cache-size'], 'scenario-image-cache-size')
+        const containerResources = getContainerResources(args)
         const scenariosDirectory = path.resolve(args.scenarios)
         const resultsDirectory = path.resolve(args['output-dir'])
         const artifactsDirectory = path.join(resultsDirectory, 'artifacts')
@@ -185,6 +191,7 @@ const scenarioCommand = defineCommand({
           artifactsDirectory,
           copilotConcurrency,
           containerConcurrency,
+          containerResources,
           scenarioImageCacheSize,
           resultsDirectory,
           scenariosDirectory,
@@ -218,6 +225,7 @@ const scenarioCommand = defineCommand({
           artifactsDirectory,
           copilotConcurrency,
           containerConcurrency,
+          containerResources,
           copilotToken,
           plan,
           scenarioImageCacheSize,

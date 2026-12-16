@@ -5,9 +5,11 @@ import {statfs} from 'node:fs/promises'
 import {afterEach, beforeEach, expect, test, vi} from 'vitest'
 import {
   buildImageFromDockerfile,
+  createContainer,
   getRunImageLabels,
   isDockerOutOfSpaceError,
   pruneRunImages,
+  removeContainer,
   removeImage,
 } from './docker'
 import * as logger from './logger'
@@ -497,4 +499,30 @@ test('buildImageFromDockerfile reports the baseline Docker inventory once per pr
   expect(inventories[0]?.[0]).toMatchObject({
     operation: 'baseline',
   })
+})
+
+test.each([
+  {
+    resources: undefined,
+    expected: {AutoRemove: true},
+  },
+  {
+    resources: {memoryBytes: 512 * 1024 ** 2, cpus: 1.5},
+    expected: {
+      AutoRemove: true,
+      Memory: 512 * 1024 ** 2,
+      MemorySwap: 512 * 1024 ** 2,
+      NanoCpus: 1_500_000_000,
+    },
+  },
+])('createContainer applies container resource limits: $resources', async ({resources, expected}) => {
+  const container = new Docker().getContainer('test')
+  vi.spyOn(container, 'start').mockResolvedValue(undefined)
+  vi.spyOn(container, 'remove').mockResolvedValue(undefined)
+  const create = vi.spyOn(Docker.prototype, 'createContainer').mockResolvedValue(container)
+
+  const running = await createContainer({image: {tagName: 'test'}, resources})
+  await removeContainer(running)
+
+  expect(create.mock.calls[0]![0].HostConfig).toEqual(expected)
 })

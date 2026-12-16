@@ -7,6 +7,7 @@ import {createHash} from 'node:crypto'
 import {statfs} from 'node:fs/promises'
 import {createWriteStream} from 'node:fs'
 import {pipeline} from 'node:stream/promises'
+import type {ContainerResources} from './sandbox/types'
 
 const docker = new Docker()
 
@@ -658,6 +659,7 @@ const terminationHandlers = {
 
 type CreateContainerOptions = Omit<Docker.ContainerCreateOptions, 'Image'> & {
   image: ImageBuild
+  resources?: ContainerResources
 }
 
 const RUNNING_CONTAINER: unique symbol = Symbol('RUNNING_CONTAINER')
@@ -666,7 +668,25 @@ type RunningContainer = Docker.Container & {
   readonly [RUNNING_CONTAINER]: true
 }
 
-async function createContainer({image, ...rest}: CreateContainerOptions): Promise<RunningContainer> {
+function getResourceHostConfig({memoryBytes, cpus}: ContainerResources): Docker.HostConfig {
+  return {
+    // Matching the swap limit to the memory limit disables swap, so a process
+    // that exceeds the limit is killed instead of swapping
+    ...(memoryBytes === undefined
+      ? {}
+      : {
+          Memory: memoryBytes,
+          MemorySwap: memoryBytes,
+        }),
+    ...(cpus === undefined
+      ? {}
+      : {
+          NanoCpus: Math.round(cpus * 1e9),
+        }),
+  }
+}
+
+async function createContainer({image, resources = {}, ...rest}: CreateContainerOptions): Promise<RunningContainer> {
   const container = await docker.createContainer({
     Image: image.tagName,
     Cmd: ['sleep', 'infinity'],
@@ -674,6 +694,7 @@ async function createContainer({image, ...rest}: CreateContainerOptions): Promis
     ...rest,
     HostConfig: {
       AutoRemove: true,
+      ...getResourceHostConfig(resources),
       ...rest.HostConfig,
     },
   })

@@ -1,7 +1,13 @@
 import {parseArgs} from 'citty'
 import {expect, test} from 'vitest'
 import {createScenarioPlan} from '../scenario/plan'
-import {getConcurrencyValue, runnerFilterOption, runnerOption, scenarioImageCacheSizeOption} from './options'
+import {
+  getConcurrencyValue,
+  getContainerResources,
+  runnerFilterOption,
+  runnerOption,
+  scenarioImageCacheSizeOption,
+} from './options'
 
 test.each([
   {
@@ -55,5 +61,32 @@ test('parses a scenario image cache size and requires a positive integer', () =>
   expect(getConcurrencyValue(parsed['scenario-image-cache-size']!, 'scenario-image-cache-size')).toBe(8)
   expect(() => getConcurrencyValue('0', 'scenario-image-cache-size')).toThrow(
     'Expected --scenario-image-cache-size to be a positive integer, received: "0"',
+  )
+})
+
+test('leaves container resources unlimited when no limits are set', () => {
+  expect(getContainerResources({})).toEqual({})
+})
+
+test.each([
+  {memory: '512m', cpus: '2', expected: {memoryBytes: 512 * 1024 ** 2, cpus: 2}},
+  {memory: '1.5G', cpus: '0.5', expected: {memoryBytes: 1.5 * 1024 ** 3, cpus: 0.5}},
+  {memory: '6291456', cpus: '0.01', expected: {memoryBytes: 6 * 1024 ** 2, cpus: 0.01}},
+])(
+  'parses container resource limits: --container-memory $memory --container-cpus $cpus',
+  ({memory, cpus, expected}) => {
+    expect(getContainerResources({'container-memory': memory, 'container-cpus': cpus})).toEqual(expected)
+  },
+)
+
+test.each(['0', '5m', '-1g', '4gb', 'large', ''])('rejects container memory %j', memory => {
+  expect(() => getContainerResources({'container-memory': memory})).toThrow(
+    `Expected --container-memory to be a size of at least 6m, such as 512m or 4g, received: ${JSON.stringify(memory)}`,
+  )
+})
+
+test.each(['0', '0.001', '-1', 'two', ''])('rejects container CPUs %j', cpus => {
+  expect(() => getContainerResources({'container-cpus': cpus})).toThrow(
+    `Expected --container-cpus to be a number of at least 0.01, received: ${JSON.stringify(cpus)}`,
   )
 })

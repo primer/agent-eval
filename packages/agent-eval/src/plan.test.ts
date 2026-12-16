@@ -889,3 +889,23 @@ test('runPlan builds images owned by each run', async () => {
   expect(pruneRunImages).toHaveBeenNthCalledWith(1, runs[0])
   expect(pruneRunImages).toHaveBeenNthCalledWith(2, runs[1])
 })
+
+test('runPlan creates each sandbox with the container resource limits', async () => {
+  const host = VirtualHost.create()
+  const createSandbox = vi.spyOn(host, 'createSandbox')
+  const containerResources = {memoryBytes: 4 * 1024 ** 3, cpus: 2}
+
+  await runPlan({
+    artifactsDirectory: '/artifacts',
+    copilotConcurrency: 1,
+    containerConcurrency: 1,
+    containerResources,
+    copilotToken: 'token',
+    host,
+    plan: {
+      trials: [createScenarioTrial('a-1', 'a')],
+    },
+  })
+
+  expect(createSandbox).toHaveBeenCalledWith(expect.objectContaining({resources: containerResources}))
+})

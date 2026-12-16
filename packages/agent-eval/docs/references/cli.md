@@ -84,6 +84,8 @@ image (default: package default Node image).
 | `--copilot-concurrency <n>`, `-c` | Run and plan run; `1`                                |
 | `--container-concurrency <n>`     | Run and plan run; `5`                                |
 | `--scenario-image-cache-size <n>` | Run and plan run; container concurrency plus one     |
+| `--container-memory <size>`       | Run and plan run; no limit                           |
+| `--container-cpus <n>`            | Run and plan run; no limit                           |
 | `--token <token>`                 | Run and plan run; prefer `COPILOT_GITHUB_TOKEN`      |
 | `--log-level <level>`             | Root option; `info`                                  |
 
@@ -94,6 +96,14 @@ size limits how many scenario images are retained at once; it defaults to
 container concurrency plus one. Images build before trials take a container,
 so a cache size above container concurrency lets the next images build while
 trials run. All three values must be positive integers. Start small.
+
+`--container-memory` and `--container-cpus` limit each trial container.
+Memory accepts bytes or a size with a `k`, `m`, or `g` suffix, such as `512m`
+or `4g`, and must be at least `6m`. Swap is disabled, so a process that
+exceeds the memory limit is killed and the trial attempt fails. CPUs accept a
+decimal number of at least `0.01`, such as `1.5`, and cannot exceed the CPUs
+available to Docker. Without these options, trial containers share the
+host's resources.
 
 `--runner` accepts `copilot-cli` or `copilot-sdk`. It selects the backend for a
 standalone scenario run (default: `copilot-cli`) and filters trials in an existing

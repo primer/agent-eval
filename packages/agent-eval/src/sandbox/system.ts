@@ -61,6 +61,7 @@ class SystemSandbox implements Sandbox {
     info('Creating container: %s', sandboxImage.tagName)
     const container = await createContainer({
       image: sandboxImage,
+      resources: options.resources,
     })
 
     return new SystemSandbox(options.host ?? DefaultHost, container)

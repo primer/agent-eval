@@ -242,7 +242,7 @@ const verifyStage = {
           check: check.name,
         }),
         sandbox,
-        messages,
+        messages: structuredClone(messages),
       })
 
       results.push(

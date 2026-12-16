@@ -2,7 +2,8 @@ import path from 'node:path'
 import Queue from 'p-queue'
 import pino from 'pino'
 import {expect, test, vi} from 'vitest'
-import {parseCheckConfig} from '../check'
+import {parseCheckConfig, type CheckConfig} from '../check'
+import {isMessageType} from '../copilot-cli'
 import {VirtualHost} from '../host'
 import {withLogger} from '../logger'
 import {AGENTS_DIR, COPILOT_DIR, SKILLS_DIR, VirtualSandbox, type Sandbox} from '../sandbox'
@@ -173,63 +174,79 @@ test('runTrial preserves failed evaluation data and saves artifacts when walkthr
   ).resolves.toBe('{}')
 })
 
-test('runTrial passes agent session messages to checks', async () => {
-  const fixture = await createLifecycleFixture()
-  await using sandbox = fixture.sandbox
-  const runCommand = fixture.runCommand.getMockImplementation()!
-  fixture.runCommand.mockImplementation(async (...call) => {
-    const [command, args = []] = call
-    const result = await runCommand(...call)
-    if (!isCopilotSdkRunner(command, args)) {
-      return result
-    }
-
-    return {
-      ...result,
-      stdout: [
-        JSON.stringify({
-          type: 'tool.execution_start',
-          id: 'tool-event',
-          timestamp: '2026-09-15T00:00:00.000Z',
-          parentId: '',
-          data: {
-            toolCallId: 'tool-call',
-            toolName: 'skill',
-            arguments: {skill: 'feedback'},
-            turnId: 'turn',
-            model: 'gpt-5.5',
-          },
-        }),
-        result.stdout,
-      ].join('\n'),
-    }
-  })
-  fixture.trial.scenario.checks = [
-    await parseCheckConfig(
-      fixture.host,
-      fixture.trial.scenario.directory,
-      createToolCallCheck({
-        name: 'feedback-skill',
+test.each(['copilot-cli', 'copilot-sdk'] as const)(
+  'runTrial gives checks independent messages and preserves the transcript (runner: %s)',
+  async runner => {
+    const fixture = await createLifecycleFixture(runner)
+    await using sandbox = fixture.sandbox
+    const event = {
+      type: 'tool.execution_start',
+      id: 'tool-event',
+      timestamp: '2026-09-15T00:00:00.000Z',
+      parentId: '',
+      data: {
+        toolCallId: 'tool-call',
         toolName: 'skill',
-        matchArguments: {skill: 'feedback'},
-      }),
-    ),
-  ]
-
-  const result = await runTrial({...fixture, sandbox})
-
-  expect(result.checks[0].result).toEqual({
-    type: 'outcomes',
-    outcomes: [
-      {
-        type: 'outcome',
-        id: 'tool-called',
-        status: 'passed',
-        annotations: [{message: 'Tool "skill" was called'}],
+        arguments: {skill: 'feedback'},
+        turnId: 'turn',
+        model: 'gpt-5.5',
       },
-    ],
-  })
-})
+    }
+    const runCommand = fixture.runCommand.getMockImplementation()!
+    fixture.runCommand.mockImplementation(async (...call) => {
+      const [command, args = []] = call
+      const result = await runCommand(...call)
+      if (!isCopilotSdkRunner(command, args) && !args.includes('--usage-output-file')) {
+        return result
+      }
+
+      return {
+        ...result,
+        stdout: [JSON.stringify(event), result.stdout].join('\n'),
+      }
+    })
+    fixture.trial.scenario.checks = [
+      await parseCheckConfig(fixture.host, fixture.trial.scenario.directory, {
+        name: 'normalize-arguments',
+        run({messages}) {
+          const message = messages?.find(message => isMessageType(message, 'tool.execution_start'))
+          if (message && typeof message.data.arguments === 'object') {
+            message.data.arguments.skill = 'normalized'
+          }
+          if (messages) {
+            messages.length = 0
+          }
+          return {outcomes: []}
+        },
+      } satisfies CheckConfig),
+      await parseCheckConfig(
+        fixture.host,
+        fixture.trial.scenario.directory,
+        createToolCallCheck({
+          name: 'feedback-skill',
+          toolName: 'skill',
+          matchArguments: {skill: 'feedback'},
+        }),
+      ),
+    ]
+
+    const result = await runTrial({...fixture, sandbox})
+
+    expect(result.checks[1].result).toEqual({
+      type: 'outcomes',
+      outcomes: [
+        {
+          type: 'outcome',
+          id: 'tool-called',
+          status: 'passed',
+          annotations: [{message: 'Tool "skill" was called'}],
+        },
+      ],
+    })
+    expect(result.agent.sessions[0].messages[0]).toEqual(event)
+    expect(JSON.parse(JSON.stringify(result.agent)).sessions[0].messages[0]).toEqual(event)
+  },
+)
 
 test.each([
   [{name: 'gpt-5.5', reasoningEffort: 'high'}, '--reasoning-effort'],

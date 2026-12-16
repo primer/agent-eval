@@ -20,7 +20,10 @@ function toolCall(toolName: string, args: string | Record<string, unknown>) {
   })
 }
 
-test('createToolCallCheck matches a specific skill invocation and ignores other calls', async () => {
+test.each([
+  {representation: 'object', args: {skill: 'feedback', args: 'additional fields are allowed'}},
+  {representation: 'JSON string', args: '{"skill":"feedback"}'},
+])('createToolCallCheck matches $representation arguments independently', async ({args}) => {
   const check = createToolCallCheck({
     name: 'feedback-skill',
     toolName: 'skill',
@@ -32,12 +35,7 @@ test('createToolCallCheck matches a specific skill invocation and ignores other 
     check.run({
       logger,
       sandbox,
-      messages: [
-        toolCall('bash', 'echo feedback'),
-        toolCall('skill', {skill: 'other'}),
-        toolCall('skill', {skill: 'feedback', args: 'additional fields are allowed'}),
-        toolCall('skill', '{"skill":"feedback"}'),
-      ],
+      messages: [toolCall('skill', args)],
     }),
   ).resolves.toEqual({
     outcomes: [
@@ -46,6 +44,30 @@ test('createToolCallCheck matches a specific skill invocation and ignores other 
         id: 'tool-called',
         status: 'passed',
         annotations: [{message: 'Tool "skill" was called'}],
+      },
+    ],
+  })
+})
+
+test.each([
+  {reason: 'wrong tool', toolName: 'bash', args: {skill: 'feedback'}},
+  {reason: 'wrong arguments', toolName: 'skill', args: {skill: 'other'}},
+  {reason: 'wrong JSON arguments', toolName: 'skill', args: '{"skill":"other"}'},
+])('createToolCallCheck rejects $reason independently', async ({toolName, args}) => {
+  const check = createToolCallCheck({
+    name: 'feedback-skill',
+    toolName: 'skill',
+    matchArguments: {skill: 'feedback'},
+  })
+  await using sandbox = await VirtualSandbox.create()
+
+  await expect(check.run({logger, sandbox, messages: [toolCall(toolName, args)]})).resolves.toEqual({
+    outcomes: [
+      {
+        type: 'outcome',
+        id: 'tool-called',
+        status: 'failed',
+        annotations: [{message: 'Tool "skill" was not called'}],
       },
     ],
   })

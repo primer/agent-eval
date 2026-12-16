@@ -41,7 +41,7 @@ filtering, and event checks directly in the hook using `sandbox.readFile`,
 process a file. Use `sandbox.runCommand` only when actual execution inside the
 sandbox is needed, such as a build, CLI, or test runner.
 
-Check hooks also receive the agent session's `messages`, which can be inspected
+Check hooks also receive an independent snapshot of the agent session's `messages`, which can be inspected
 for event-based criteria without reading or staging an intermediate transcript.
 
 For example, this check grades a task whose target is writing `stable` to
@@ -73,8 +73,8 @@ For event checks, inspect the relevant implementation-session events using
 their documented format for the selected runner/version. Filter for the target
 invocation, not a transcript mention, installation, or unrelated session.
 `createToolCallCheck` from `@primer/agent-eval/scenario` is a reusable check
-for matching a tool call by name and, optionally, string arguments. To check a
-specific skill invocation, match the `skill` argument:
+for matching a tool call start by name and, optionally, string arguments. To check
+an attempted skill tool call, match the `skill` argument:
 
 ```ts
 import {createToolCallCheck} from '@primer/agent-eval/scenario'
@@ -88,7 +88,10 @@ createToolCallCheck({
 
 The helper inspects `tool.execution_start` session events. It reports a failed
 outcome when the call is absent; missing session messages are an evaluation
-error. The helper does not establish the quality of the tool or skill's result.
+error. It does not check successful completion, skill activation, or result
+quality. A failed skill tool attempt can pass, while a session containing only
+`skill.invoked` will not match. To grade skill activation, use a direct hook with
+the selected runner's documented activation event format.
 For other runner-specific event formats or criteria, inspect the relevant
 messages directly. Do not assume event paths or formats are portable across
 runners.

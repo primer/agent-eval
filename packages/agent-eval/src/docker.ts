@@ -6,6 +6,7 @@ import {debug, error as logError, info, warn} from './logger'
 import {createHash} from 'node:crypto'
 import {statfs} from 'node:fs/promises'
 import {createWriteStream} from 'node:fs'
+import os from 'node:os'
 import {pipeline} from 'node:stream/promises'
 import type {ContainerResources} from './sandbox/types'
 
@@ -402,6 +403,7 @@ function getImageReference({name, owner, ...rest}: GetImageReferenceOptions) {
 const activeContainers = new Set<RunningContainer>()
 const removedContainers = new WeakSet<Docker.Container>()
 const pendingRemovals = new WeakMap()
+let peakActiveContainers = 0
 
 function trackContainer(container: RunningContainer) {
   if (activeContainers.size === 0) {
@@ -410,6 +412,7 @@ function trackContainer(container: RunningContainer) {
   }
 
   activeContainers.add(container)
+  peakActiveContainers = Math.max(peakActiveContainers, activeContainers.size)
 }
 
 async function cleanupActiveContainers() {
@@ -552,6 +555,98 @@ async function getDockerFilesystemUsage(): Promise<DockerFilesystemUsage> {
   } catch (err) {
     warn({err}, 'Failed to read Docker filesystem usage')
     return {}
+  }
+}
+
+const ContainerSizeSchema = z.array(
+  z
+    .object({
+      SizeRw: z.number().optional(),
+    })
+    .passthrough(),
+)
+
+/**
+ * Returns the bytes a container has written to its writable layer, or
+ * `undefined` when Docker does not report a size.
+ */
+async function getContainerWritableLayerBytes(container: RunningContainer): Promise<number | undefined> {
+  const containers = ContainerSizeSchema.parse(
+    await docker.listContainers({
+      all: true,
+      size: true,
+      filters: {
+        id: [container.id],
+      },
+    }),
+  )
+  return containers[0]?.SizeRw
+}
+
+const HOST_RESOURCE_SAMPLE_INTERVAL_MS = 10_000
+
+type HostResourceUsage = {
+  samples: number
+  minAvailableMemoryBytes?: number
+  totalMemoryBytes: number
+  minFreeDiskBytes?: number
+  totalDiskBytes?: number
+  peakActiveContainers: number
+}
+
+/**
+ * Samples host memory and Docker disk space until disposed, then logs the
+ * lowest values observed and the peak number of active containers.
+ *
+ * Memory is read from the host running agent-eval. With Docker Desktop,
+ * containers run in a VM whose memory is not included.
+ */
+function monitorHostResources(intervalMs: number = HOST_RESOURCE_SAMPLE_INTERVAL_MS): AsyncDisposable {
+  const usage: HostResourceUsage = {
+    samples: 0,
+    totalMemoryBytes: os.totalmem(),
+    peakActiveContainers: 0,
+  }
+  peakActiveContainers = activeContainers.size
+  let pending: Promise<void> | undefined
+
+  async function sample(): Promise<void> {
+    const {freeBytes, totalBytes} = await getDockerFilesystemUsage()
+    const availableMemoryBytes = os.freemem()
+    usage.samples += 1
+    usage.minAvailableMemoryBytes = Math.min(usage.minAvailableMemoryBytes ?? Infinity, availableMemoryBytes)
+    if (freeBytes !== undefined) {
+      usage.minFreeDiskBytes = Math.min(usage.minFreeDiskBytes ?? Infinity, freeBytes)
+      usage.totalDiskBytes = totalBytes
+    }
+    debug(
+      {
+        availableMemoryBytes,
+        freeDiskBytes: freeBytes,
+        activeContainers: activeContainers.size,
+      },
+      'Host resource sample',
+    )
+  }
+
+  function scheduleSample() {
+    pending ??= sample().finally(() => {
+      pending = undefined
+    })
+  }
+
+  scheduleSample()
+  const interval = setInterval(scheduleSample, intervalMs)
+  interval.unref()
+
+  return {
+    async [Symbol.asyncDispose]() {
+      clearInterval(interval)
+      await pending
+      await sample()
+      usage.peakActiveContainers = peakActiveContainers
+      info(usage, 'Host resource usage')
+    },
   }
 }
 
@@ -830,5 +925,7 @@ export {
   logDockerInventory,
   pullImage,
   saveImage,
+  getContainerWritableLayerBytes,
+  monitorHostResources,
 }
 export type {ImageBuild, RunningContainer}

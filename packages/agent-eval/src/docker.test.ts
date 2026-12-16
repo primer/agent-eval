@@ -6,6 +6,7 @@ import {statfs} from 'node:fs/promises'
 import {afterEach, beforeEach, expect, test, vi} from 'vitest'
 import {
   buildImageFromDockerfile,
+  checkContainerResources,
   createContainer,
   getRunImageLabels,
   isDockerOutOfSpaceError,
@@ -501,6 +502,116 @@ test('buildImageFromDockerfile reports the baseline Docker inventory once per pr
   expect(inventories[0]?.[0]).toMatchObject({
     operation: 'baseline',
   })
+})
+
+test.each([
+  {
+    resources: undefined,
+    expected: {AutoRemove: true},
+  },
+  {
+    resources: {memoryBytes: 512 * 1024 ** 2, cpus: 1.5},
+    expected: {
+      AutoRemove: true,
+      Memory: 512 * 1024 ** 2,
+      MemorySwap: 512 * 1024 ** 2,
+      NanoCpus: 1_500_000_000,
+    },
+  },
+])('createContainer applies container resource limits: $resources', async ({resources, expected}) => {
+  const container = new Docker().getContainer('test')
+  vi.spyOn(container, 'start').mockResolvedValue(undefined)
+  vi.spyOn(container, 'remove').mockResolvedValue(undefined)
+  const create = vi.spyOn(Docker.prototype, 'createContainer').mockResolvedValue(container)
+
+  const running = await createContainer({image: {tagName: 'test'}, resources})
+  await removeContainer(running)
+
+  expect(create.mock.calls[0]![0].HostConfig).toEqual(expected)
+})
+
+test.each([
+  {
+    name: 'skips Docker when no limits are set',
+    resources: {},
+    info: undefined,
+    error: undefined,
+  },
+  {
+    name: 'accepts limits that Docker supports',
+    resources: {memoryBytes: 512 * 1024 ** 2, cpus: 4},
+    info: {NCPU: 4, MemoryLimit: true, SwapLimit: true, CpuCfsQuota: true},
+    error: undefined,
+  },
+  {
+    name: 'rejects memory limits that Docker would drop',
+    resources: {memoryBytes: 512 * 1024 ** 2},
+    info: {NCPU: 4, MemoryLimit: false},
+    error: 'Cannot limit container memory because Docker does not support memory limits on this host',
+  },
+  {
+    name: 'rejects memory limits when Docker cannot enforce the swap cap',
+    resources: {memoryBytes: 512 * 1024 ** 2},
+    info: {NCPU: 4, MemoryLimit: true, SwapLimit: false},
+    error: 'Cannot disable container swap because Docker does not support swap limits on this host',
+  },
+  {
+    name: 'rejects CPU limits when Docker cannot enforce CPU quotas',
+    resources: {cpus: 1.5},
+    info: {NCPU: 4, CpuCfsQuota: false},
+    error: 'Cannot limit container CPUs because Docker does not support CPU quotas on this host',
+  },
+  {
+    name: 'ignores unsupported swap limits when only CPUs are limited',
+    resources: {cpus: 1},
+    info: {NCPU: 4, SwapLimit: false, CpuCfsQuota: true},
+    error: undefined,
+  },
+  {
+    name: 'ignores unsupported CPU quotas when only memory is limited',
+    resources: {memoryBytes: 512 * 1024 ** 2},
+    info: {NCPU: 4, MemoryLimit: true, SwapLimit: true, CpuCfsQuota: false},
+    error: undefined,
+  },
+  {
+    name: 'accepts omitted memory capabilities when only CPUs are limited',
+    resources: {cpus: 1},
+    info: {NCPU: 4, CpuCfsQuota: true},
+    error: undefined,
+  },
+  {
+    name: 'rejects a memory limit when memory support is not reported',
+    resources: {memoryBytes: 512 * 1024 ** 2},
+    info: {NCPU: 4, SwapLimit: true},
+    error: 'Cannot verify Docker memory limit support on this host',
+  },
+  {
+    name: 'rejects a memory limit when swap support is not reported',
+    resources: {memoryBytes: 512 * 1024 ** 2},
+    info: {NCPU: 4, MemoryLimit: true},
+    error: 'Cannot verify Docker swap limit support on this host',
+  },
+  {
+    name: 'rejects a CPU limit when quota support is not reported',
+    resources: {cpus: 1},
+    info: {NCPU: 4},
+    error: 'Cannot verify Docker CPU quota support on this host',
+  },
+  {
+    name: 'rejects more CPUs than Docker has',
+    resources: {cpus: 4.5},
+    info: {NCPU: 4, CpuCfsQuota: true},
+    error: 'Cannot limit containers to 4.5 CPUs because Docker has 4 CPUs available',
+  },
+])('checkContainerResources $name', async ({resources, info, error}) => {
+  const getInfo = vi.mocked(Docker.prototype.info).mockResolvedValue(info)
+
+  if (error === undefined) {
+    await expect(checkContainerResources(resources)).resolves.toBeUndefined()
+  } else {
+    await expect(checkContainerResources(resources)).rejects.toThrow(error)
+  }
+  expect(getInfo).toHaveBeenCalledTimes(info === undefined ? 0 : 1)
 })
 
 test('monitorHostResources reports the lowest free memory and disk and the peak number of containers', async () => {

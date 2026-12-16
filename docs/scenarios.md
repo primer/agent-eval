@@ -80,6 +80,33 @@ export default defineConfig({
 })
 ```
 
+To check whether an agent requested a specific tool call, use `createToolCallCheck`.
+For an attempted skill tool call, match the `skill` argument:
+
+```ts
+import {createToolCallCheck, defineConfig} from '@primer/agent-eval/scenario'
+
+export default defineConfig({
+  prompt: 'Use the feedback skill to review the change.',
+  checks: [
+    createToolCallCheck({
+      name: 'feedback-skill',
+      toolName: 'skill',
+      matchArguments: {skill: 'feedback'},
+    }),
+  ],
+})
+```
+
+This checks only `tool.execution_start`, not permission, execution, successful
+completion, or skill activation. A denied skill tool attempt can pass, while a session containing only
+`skill.invoked` will not match. To grade skill activation, use a direct check hook
+with the selected runner's documented activation event format.
+
+The check evaluates tool execution events from the session, not mentions in the
+agent's transcript. A passing result proves only that the matching tool call
+was requested, not that it ran or its output was useful.
+
 Install ESLint and any config plugins in the scenario. Use paths relative to the scenario directory and provide at least one lint target in `lintPaths` (files, directories, or globs). The helper withholds the config and optional additional `files`, not the lint targets. It runs `npx eslint` with a JSON formatter and `--max-warnings 0`. Each reported file's path becomes its outcome ID; errors or warnings (including syntax errors) fail that file. Unexpected exits, missing or malformed reports, zero reported files, and inconsistent exit codes throw evaluation errors. Temporary reports are removed after each check, including on failure.
 
 Each ESLint diagnostic becomes an annotation with its message, its rule ID as `context` when available, and a `location` containing the file path and any reported line and column. Files without diagnostics have an empty annotations array.

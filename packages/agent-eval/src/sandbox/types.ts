@@ -23,9 +23,19 @@ type CommandResult = {
   exitCode: number
 }
 
+/**
+ * Resource limits for a trial container. An omitted limit leaves that
+ * resource unlimited.
+ */
+type ContainerResources = {
+  memoryBytes?: number
+  cpus?: number
+}
+
 type SandboxCreateOptions = {
   dockerImage?: SandboxImage
   host?: Host
+  resources?: ContainerResources
 }
 
 type CustomAgentCopiedFile = {
@@ -189,6 +199,7 @@ export type {
   AgentSkillOptions,
   AgentSkillWrittenFile,
   CommandResult,
+  ContainerResources,
   CopilotPluginConfig,
   CopilotPluginSource,
   CopyOptions,

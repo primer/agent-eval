@@ -12,7 +12,7 @@ const ToolRequestSchema = z.object({
   toolCallId: z.string(),
   name: z.string(),
   arguments: ToolArgumentsSchema,
-  type: z.enum(['function', 'custom']),
+  type: z.optional(z.enum(['function', 'custom'])),
   intentionSummary: z.optional(z.string()),
   toolTitle: z.optional(z.string()),
 })
@@ -164,8 +164,8 @@ const AssistantMessageSchema = z.object({
     messageId: z.string(),
     content: z.string(),
     toolRequests: z.array(ToolRequestSchema),
-    interactionId: z.string(),
-    turnId: z.string(),
+    interactionId: z.optional(z.string()),
+    turnId: z.optional(z.string()),
     reasoningOpaque: z.optional(z.string()),
     encryptedContent: z.optional(z.string()),
     phase: z.optional(z.string()),
@@ -415,10 +415,14 @@ type KnownMessage = z.infer<typeof KnownMessageSchema>
 type UnknownMessage = z.infer<typeof UnknownMessageSchema>
 type Message = z.infer<typeof MessageSchema>
 
+type IsUnion<T, Whole = T> = T extends Whole ? ([Whole] extends [T] ? false : true) : never
+
 function isMessageType<T extends KnownMessage['type']>(
   message: Message,
-  type: T,
-): message is Extract<KnownMessage, {type: T}> {
+  type: T & ([IsUnion<T>] extends [false] ? unknown : never),
+): message is Extract<KnownMessage, {type: T}>
+function isMessageType(message: Message, type: KnownMessage['type']): boolean
+function isMessageType(message: Message, type: KnownMessage['type']): boolean {
   return message.type === type
 }
 

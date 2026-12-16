@@ -230,6 +230,28 @@ describe(parseMessage, () => {
       parentId: '2ac75cd3-5bf3-4986-a5b2-00cfa4b6e9f5',
     },
     {
+      type: 'assistant.message',
+      data: {
+        messageId: 'a8a59413-c690-4458-94a3-f76beba5a8e3',
+        content: '',
+        toolRequests: [
+          {
+            toolCallId: '78f550b2-bfb7-48d3-be12-36644f70e516',
+            name: 'read_bash',
+            arguments: {
+              shellId: '5',
+              delay: 0,
+            },
+            toolTitle: 'Read shell output',
+            intentionSummary: 'Reading command output',
+          },
+        ],
+      },
+      id: '3d1a8bb0-6246-406a-a1b7-d0ca8fce7e9f',
+      timestamp: '2026-12-16T21:04:19.896Z',
+      parentId: '4c311545-7b0b-4d2f-8ef3-0b2927a443d3',
+    },
+    {
       type: 'assistant.idle',
       data: {},
       ephemeral: true,

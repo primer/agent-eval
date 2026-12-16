@@ -2,13 +2,20 @@ import {randomBytes} from 'node:crypto'
 import Queue from 'p-queue'
 import type {CopilotRunner} from './copilot-runner'
 import type {SandboxImage} from './sandbox/images/sandbox'
+import type {ContainerResources} from './sandbox/types'
 import {DefaultHost, type Host} from './host'
 import {debug, error as logError, getLogger, info, warn, withLogger} from './logger'
 import type {Trial} from './trial/trial'
 import type {RunTrialResult} from './trial/run'
 import {runTrial} from './trial/run'
 import {buildScenarioImage, removeScenarioImage, type Scenario} from './scenario/scenario'
-import {isDockerOutOfSpaceError, logDockerInventory, monitorHostResources, pruneRunImages} from './docker'
+import {
+  checkContainerResources,
+  isDockerOutOfSpaceError,
+  logDockerInventory,
+  monitorHostResources,
+  pruneRunImages,
+} from './docker'
 import {selectShard, type Shard} from './shard'
 
 /**
@@ -83,6 +90,7 @@ type RunPlanOptions<T extends Trial> = {
   artifactsDirectory: string
   copilotConcurrency: number
   containerConcurrency: number
+  containerResources?: ContainerResources
   copilotToken: string
   host?: Host
   plan: Plan<T>
@@ -97,6 +105,7 @@ async function runPlan<T extends Trial>({
   artifactsDirectory,
   copilotConcurrency,
   containerConcurrency,
+  containerResources,
   copilotToken,
   host = DefaultHost,
   plan,
@@ -108,6 +117,7 @@ async function runPlan<T extends Trial>({
     plan.trials.map(trial => trial.id),
   )
 
+  await checkContainerResources(containerResources ?? {})
   await using _hostResources = monitorHostResources()
 
   const copilotQueue = new Queue({
@@ -160,6 +170,7 @@ async function runPlan<T extends Trial>({
             return await withLogger(context, async () => {
               await using sandbox = await host.createSandbox({
                 dockerImage,
+                resources: containerResources,
               })
               const result = await runTrial({
                 artifactsDirectory,

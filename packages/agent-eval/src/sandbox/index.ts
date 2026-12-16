@@ -7,6 +7,7 @@ export type {
   AgentSkillOptions,
   AgentSkillWrittenFile,
   CommandResult,
+  ContainerResources,
   CopilotPluginConfig,
   CopilotPluginSource,
   CopyOptions,

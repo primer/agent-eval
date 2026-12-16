@@ -30,6 +30,7 @@ import {
 } from '../judge'
 import {AgentSessionSchema, getAgentSession} from '../agent'
 import {CheckOutputSchema, type CheckOutput} from '../check'
+import type {Message} from '../copilot-cli'
 
 const TrialWalkthroughSchema = z.discriminatedUnion('type', [
   z.object({type: z.literal('Unavailable')}),
@@ -109,6 +110,7 @@ async function runTrial({
     judges,
     sandbox,
     trial,
+    messages: agent.sessions.flatMap(session => session.messages),
   })
 
   const {walkthrough} = await captureStage.run({
@@ -216,9 +218,16 @@ const taskStage = {
   },
 }
 
+type VerifyStageOptions = {
+  judges: Array<JudgeOutput>
+  messages: Array<Message>
+  sandbox: Sandbox
+  trial: Trial
+}
+
 const verifyStage = {
   name: 'Verify',
-  async run({judges, sandbox, trial}: {judges: JudgeOutput[]; sandbox: Sandbox; trial: Trial}) {
+  async run({judges, messages, sandbox, trial}: VerifyStageOptions) {
     info('[%s] Running checks', trial.id)
 
     const results: Array<CheckOutput> = []
@@ -240,6 +249,8 @@ const verifyStage = {
 
       info('[%s] Running check: %s', trial.id, check.name)
 
+      let checkMessages: Array<Message> | undefined
+      let messagesLoaded = false
       const checkRunResults = await check.run({
         logger: logger.child({
           trialId: trial.id,
@@ -253,6 +264,17 @@ const verifyStage = {
           }
           const result = matches[0]?.result
           return result === undefined ? undefined : structuredClone(result)
+        },
+        get messages() {
+          if (!messagesLoaded) {
+            checkMessages = structuredClone(messages)
+            messagesLoaded = true
+          }
+          return checkMessages
+        },
+        set messages(value: Array<Message> | undefined) {
+          checkMessages = value
+          messagesLoaded = true
         },
       })
 

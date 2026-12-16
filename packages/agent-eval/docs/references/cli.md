@@ -84,6 +84,8 @@ image (default: package default Node image).
 | `--copilot-concurrency <n>`, `-c` | Run and plan run; `1`                                |
 | `--container-concurrency <n>`     | Run and plan run; `5`                                |
 | `--scenario-image-cache-size <n>` | Run and plan run; container concurrency plus one     |
+| `--container-memory <size>`       | Run and plan run; no limit                           |
+| `--container-cpus <n>`            | Run and plan run; no limit                           |
 | `--token <token>`                 | Run and plan run; prefer `COPILOT_GITHUB_TOKEN`      |
 | `--log-level <level>`             | Root option; `info`                                  |
 
@@ -102,6 +104,17 @@ size limits how many scenario images are retained at once; it defaults to
 container concurrency plus one. Images build before trials take a container,
 so a cache size above container concurrency lets the next images build while
 trials run. All three values must be positive integers. Start small.
+
+`--container-memory` and `--container-cpus` limit each trial container.
+Memory accepts bytes or a size with a `k`, `m`, or `g` suffix, such as `512m`
+or `4g`, and must be at least `6m`. Swap is disabled, so a process that
+exceeds the memory limit is killed. The attempt fails and is retried only when
+the killed command fails the trial. For example, a killed walkthrough capture
+is logged and the trial continues. CPUs accept a decimal number of at least
+`0.01`, such as `1.5`. The run fails before building images when the CPU limit
+exceeds the CPUs available to Docker or when Docker does not confirm support
+for the requested memory, swap, or CPU quota limits on the host. Without these
+options, trial containers share the host's resources.
 
 To size these values for a machine, read the resource logs from a run. Each
 trial logs `Container resource usage` with its peak memory, memory limit,

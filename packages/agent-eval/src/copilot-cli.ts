@@ -415,10 +415,14 @@ type KnownMessage = z.infer<typeof KnownMessageSchema>
 type UnknownMessage = z.infer<typeof UnknownMessageSchema>
 type Message = z.infer<typeof MessageSchema>
 
+type IsUnion<T, Whole = T> = T extends Whole ? ([Whole] extends [T] ? false : true) : never
+
 function isMessageType<T extends KnownMessage['type']>(
   message: Message,
-  type: T,
-): message is Extract<KnownMessage, {type: T}> {
+  type: T & ([IsUnion<T>] extends [false] ? unknown : never),
+): message is Extract<KnownMessage, {type: T}>
+function isMessageType(message: Message, type: KnownMessage['type']): boolean
+function isMessageType(message: Message, type: KnownMessage['type']): boolean {
   return message.type === type
 }
 

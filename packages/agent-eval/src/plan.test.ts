@@ -13,6 +13,11 @@ vi.mock('./docker', async importOriginal => {
     ...original,
     pruneRunImages: vi.fn(async () => {}),
     logDockerInventory: vi.fn(async () => {}),
+    monitorHostResources: vi.fn(() => {
+      return {
+        async [Symbol.asyncDispose]() {},
+      }
+    }),
   }
 })
 

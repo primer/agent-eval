@@ -5,6 +5,7 @@ import Docker from 'dockerode'
 import {afterEach, expect, test, vi} from 'vitest'
 import * as docker from '../docker'
 import {VirtualHost} from '../host'
+import * as logger from '../logger'
 import {SystemSandbox} from './system'
 import {VirtualSandbox} from './virtual'
 import type {LocalCopilotPluginSource} from './types'
@@ -18,6 +19,13 @@ async function createSandbox(host = VirtualHost.create()) {
   vi.spyOn(Docker.prototype, 'createContainer').mockResolvedValue(container)
   vi.spyOn(container, 'start').mockResolvedValue(undefined)
   vi.spyOn(container, 'remove').mockResolvedValue(undefined)
+  vi.spyOn(Docker.prototype, 'listContainers').mockResolvedValue([])
+  // Disposal reads resource usage; tests that check it override this response
+  vi.spyOn(docker, 'exec').mockResolvedValue({
+    stdout: '',
+    stderr: 'No such file or directory',
+    exitCode: 1,
+  })
   const running = await docker.createContainer({image: {tagName: 'test'}})
 
   return {
@@ -332,4 +340,72 @@ test.each([
       message,
     }),
   )
+})
+
+test('disposing a sandbox logs its container resource usage before removing it', async () => {
+  const {container, sandbox} = await createSandbox()
+  const cgroupFiles: Record<string, string> = {
+    '/sys/fs/cgroup/memory.peak': '1073741824\n',
+    '/sys/fs/cgroup/memory.max': 'max\n',
+    '/sys/fs/cgroup/memory.events': 'low 0\nhigh 0\nmax 3\noom 1\noom_kill 1\noom_group_kill 0\n',
+  }
+  vi.spyOn(docker, 'exec').mockImplementation(async ({Cmd}) => {
+    const contents = cgroupFiles[Cmd?.[1] ?? '']
+    if (contents === undefined) {
+      return {stdout: '', stderr: 'No such file or directory', exitCode: 1}
+    }
+    return {stdout: contents, stderr: '', exitCode: 0}
+  })
+  vi.mocked(Docker.prototype.listContainers).mockResolvedValue(
+    // The dockerode types omit sizes that Docker returns when `size` is set
+    [{Id: 'test', SizeRw: 2048}] as unknown as Array<Docker.ContainerInfo>,
+  )
+  const info = vi.spyOn(logger, 'info')
+
+  await sandbox[Symbol.asyncDispose]()
+
+  expect(info).toHaveBeenCalledWith(
+    {
+      containerId: 'test',
+      memoryPeakBytes: 1073741824,
+      memoryLimitBytes: undefined,
+      oomKills: 1,
+      writableLayerBytes: 2048,
+    },
+    'Container resource usage',
+  )
+  expect(info.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(container.remove).mock.invocationCallOrder[0]!)
+})
+
+test('disposing a sandbox removes its container when resource usage is unavailable', async () => {
+  const {container, sandbox} = await createSandbox()
+  const failure = new Error('container is not running')
+  vi.spyOn(docker, 'exec').mockRejectedValue(failure)
+  const warn = vi.spyOn(logger, 'warn')
+
+  await sandbox[Symbol.asyncDispose]()
+
+  expect(warn).toHaveBeenCalledWith({err: failure}, 'Failed to read container resource usage')
+  expect(container.remove).toHaveBeenCalledWith({force: true})
+})
+
+test('disposing a sandbox removes its container when reading resource usage stalls', async () => {
+  vi.useFakeTimers()
+  try {
+    const {container, sandbox} = await createSandbox()
+    vi.mocked(docker.exec).mockReturnValue(new Promise(() => {}))
+    const warn = vi.spyOn(logger, 'warn')
+
+    const disposal = sandbox[Symbol.asyncDispose]()
+    await vi.advanceTimersByTimeAsync(10_000)
+    await disposal
+
+    expect(warn).toHaveBeenCalledWith(
+      {err: expect.objectContaining({message: 'Timed out after 10000ms'})},
+      'Failed to read container resource usage',
+    )
+    expect(container.remove).toHaveBeenCalledWith({force: true})
+  } finally {
+    vi.useRealTimers()
+  }
 })

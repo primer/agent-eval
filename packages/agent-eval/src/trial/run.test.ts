@@ -5,7 +5,7 @@ import {expect, test, vi} from 'vitest'
 import {parseCheckConfig, type CheckConfigRun} from '../check'
 import {VirtualHost} from '../host'
 import {parseJudgeConfig} from '../judge'
-import {withLogger} from '../logger'
+import {getLogger, withLogger} from '../logger'
 import {AGENTS_DIR, CONTAINER_WORKDIR, COPILOT_DIR, SKILLS_DIR, VirtualSandbox, type Sandbox} from '../sandbox'
 import {defineConfig} from '../scenario/config'
 import {ControlTreatment} from '../treatment'
@@ -695,3 +695,35 @@ test.each(['copilot-cli', 'copilot-sdk'] as const)(
     }
   },
 )
+
+test('runTrial runs queued Copilot sessions in the logger context of their trial', async () => {
+  const copilotQueue = new Queue({concurrency: 1})
+  const fixtures = await Promise.all([createLifecycleFixture(), createLifecycleFixture()])
+  const loggers = fixtures.map(() => {
+    return pino({enabled: false})
+  })
+  const sessionLoggers = fixtures.map(fixture => {
+    fixture.trial.scenario.judges = [{name: 'quality', files: [], scores: [{value: 1, description: 'Good'}]}]
+    const sessionLoggers: Array<unknown> = []
+    const command = fixture.runCommand.getMockImplementation()!
+    fixture.runCommand.mockImplementation(async (...call) => {
+      if (isCopilotSdkRunner(call[0], call[1]) || call[1]?.includes('--usage-output-file')) {
+        sessionLoggers.push(getLogger().logger)
+      }
+      return await command(...call)
+    })
+    return sessionLoggers
+  })
+
+  await Promise.all(
+    fixtures.map(async (fixture, index) => {
+      await using sandbox = fixture.sandbox
+      return await withLogger({logger: loggers[index]!}, () => {
+        return runTrial({...fixture, copilotQueue, sandbox})
+      })
+    }),
+  )
+
+  expect(sessionLoggers[0]).toEqual([loggers[0], loggers[0]])
+  expect(sessionLoggers[1]).toEqual([loggers[1], loggers[1]])
+})

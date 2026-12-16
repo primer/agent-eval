@@ -3,12 +3,12 @@ import Queue from 'p-queue'
 import type {CopilotRunner} from './copilot-runner'
 import type {SandboxImage} from './sandbox/images/sandbox'
 import {DefaultHost, type Host} from './host'
-import {debug, error as logError, info, warn} from './logger'
+import {debug, error as logError, getLogger, info, warn, withLogger} from './logger'
 import type {Trial} from './trial/trial'
 import type {RunTrialResult} from './trial/run'
 import {runTrial} from './trial/run'
 import {buildScenarioImage, removeScenarioImage, type Scenario} from './scenario/scenario'
-import {isDockerOutOfSpaceError, logDockerInventory, pruneRunImages} from './docker'
+import {isDockerOutOfSpaceError, logDockerInventory, monitorHostResources, pruneRunImages} from './docker'
 import {selectShard, type Shard} from './shard'
 
 /**
@@ -108,6 +108,8 @@ async function runPlan<T extends Trial>({
     plan.trials.map(trial => trial.id),
   )
 
+  await using _hostResources = monitorHostResources()
+
   const copilotQueue = new Queue({
     concurrency: copilotConcurrency,
   })
@@ -149,21 +151,29 @@ async function runPlan<T extends Trial>({
 
         try {
           return await containerQueue.add(async () => {
-            await using sandbox = await host.createSandbox({
-              dockerImage,
-            })
-            const result = await runTrial({
-              artifactsDirectory,
-              copilotQueue,
-              copilotToken,
-              host,
-              sandbox,
-              trial,
-            })
-            return {
-              trial,
-              result,
+            // Tag sandbox logs, such as its resource usage, with the trial
+            const context = {
+              logger: getLogger().logger.child({
+                trialId: trial.id,
+              }),
             }
+            return await withLogger(context, async () => {
+              await using sandbox = await host.createSandbox({
+                dockerImage,
+              })
+              const result = await runTrial({
+                artifactsDirectory,
+                copilotQueue,
+                copilotToken,
+                host,
+                sandbox,
+                trial,
+              })
+              return {
+                trial,
+                result,
+              }
+            })
           })
         } finally {
           await scenarioImages.release(trial.scenario, dockerImage)

@@ -55,7 +55,11 @@ function createToolCallCheck({name, toolName, matchArguments = {}}: ToolCallChec
             status: called ? 'passed' : 'failed',
             annotations: [
               {
-                message: called ? `Tool "${toolName}" was called` : `Tool "${toolName}" was not called`,
+                message: called
+                  ? `Tool "${toolName}" was requested`
+                  : Object.keys(matchArguments).length > 0
+                    ? `No call to tool "${toolName}" matched the required arguments`
+                    : `Tool "${toolName}" was not requested`,
               },
             ],
           },

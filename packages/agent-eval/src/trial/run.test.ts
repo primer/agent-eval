@@ -239,7 +239,7 @@ test.each(['copilot-cli', 'copilot-sdk'] as const)(
           type: 'outcome',
           id: 'tool-called',
           status: 'passed',
-          annotations: [{message: 'Tool "skill" was called'}],
+          annotations: [{message: 'Tool "skill" was requested'}],
         },
       ],
     })

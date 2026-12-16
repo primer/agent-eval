@@ -41,5 +41,6 @@ exports[`@primer/agent-eval/scenario exports 1`] = `
   "createESLintCheck",
   "createVitestCheck",
   "createToolCallCheck",
+  "isMessageType",
 ]
 `;

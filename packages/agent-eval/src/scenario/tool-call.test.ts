@@ -43,7 +43,7 @@ test.each([
         type: 'outcome',
         id: 'tool-called',
         status: 'passed',
-        annotations: [{message: 'Tool "skill" was called'}],
+        annotations: [{message: 'Tool "skill" was requested'}],
       },
     ],
   })
@@ -67,7 +67,7 @@ test.each([
         type: 'outcome',
         id: 'tool-called',
         status: 'failed',
-        annotations: [{message: 'Tool "skill" was not called'}],
+        annotations: [{message: 'No call to tool "skill" matched the required arguments'}],
       },
     ],
   })
@@ -83,7 +83,7 @@ test('createToolCallCheck reports a missing matching tool call as a failed outco
         type: 'outcome',
         id: 'tool-called',
         status: 'failed',
-        annotations: [{message: 'Tool "bash" was not called'}],
+        annotations: [{message: 'Tool "bash" was not requested'}],
       },
     ],
   })

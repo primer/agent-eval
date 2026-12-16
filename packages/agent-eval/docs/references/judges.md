@@ -33,10 +33,10 @@ is itself the target.
 Set the judge model explicitly for a stable comparison. Check files and judge
 references share the same path-containment and no-symlink rules.
 
-Scenario-level judges run after checks but **before** automatic walkthrough
-capture. To consume a verdict during a check, use
-[`runJudge`](checks.md#on-demand-judging) instead. Arrange required visual
-evidence before judging; do not assume the later walkthrough already exists.
+Judges run before checks and automatic walkthrough capture. To consume a verdict
+during a check, use [`getJudgeResult`](checks.md#judge-results). Arrange required
+evidence before judging; do not assume check-generated files or the later
+walkthrough already exist.
 
 Anchor numeric values to observable evidence. The judge selects one configured
 value, without interpolation. Do not assume larger values are always better.

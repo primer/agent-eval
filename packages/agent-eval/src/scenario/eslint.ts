@@ -1,7 +1,7 @@
 import path from 'node:path'
 import {randomUUID} from 'node:crypto'
 import * as z from 'zod/mini'
-import type {CheckConfig} from '../check'
+import type {CheckConfig, DirectCheckConfigRun} from '../check'
 
 type ESLintCheckOptions = {
   name: string
@@ -37,7 +37,12 @@ function parseReport(contents: string) {
   }
 }
 
-function createESLintCheck({name, configPath, lintPaths, files = []}: ESLintCheckOptions): CheckConfig {
+function createESLintCheck({
+  name,
+  configPath,
+  lintPaths,
+  files = [],
+}: ESLintCheckOptions): Omit<CheckConfig, 'run'> & {run: DirectCheckConfigRun} {
   const paths = z
     .array(z.string().check(z.minLength(1)))
     .check(z.minLength(1))

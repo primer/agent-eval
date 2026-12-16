@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto'
 import * as z from 'zod/mini'
-import type {CheckConfig} from '../check'
+import type {CheckConfig, DirectCheckConfigRun} from '../check'
 
 type VitestCheckOptions = {
   name: string
@@ -49,7 +49,12 @@ function parseReport(contents: string) {
   }
 }
 
-function createVitestCheck({name, configPath, testPaths, files = []}: VitestCheckOptions): CheckConfig {
+function createVitestCheck({
+  name,
+  configPath,
+  testPaths,
+  files = [],
+}: VitestCheckOptions): Omit<CheckConfig, 'run'> & {run: DirectCheckConfigRun} {
   return {
     name,
     files: [configPath, ...testPaths, ...files],

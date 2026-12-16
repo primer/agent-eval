@@ -7,6 +7,7 @@ guides to migrate and verify your usage.
 
 | Version introduced | Entrypoint                                                 | export(s)                          | description                                                                         |
 | :----------------- | :--------------------------------------------------------- | :--------------------------------- | :---------------------------------------------------------------------------------- |
+| 0.25.0             | `@primer/agent-eval/scenario`                              | `defineConfig`                     | [Prepare judge evidence before checks](judge-order.md)                              |
 | 0.21.0             | `@primer/agent-eval/scenario`                              | `defineConfig`                     | [Build custom scenario images from the shared sandbox base](shared-sandbox-base.md) |
 | 0.21.0             | `@primer/agent-eval/scenario`, `agent-eval --docker-image` | `defineConfig` (`image`)           | [Provide a supported Node.js in custom images](custom-image-node.md)                |
 | 0.13.0             | `@primer/agent-eval`                                       | `getExperiment`, `listExperiments` | [Supply a benchmarks directory when loading experiments](experiment-discovery.md)   |

@@ -4,7 +4,7 @@ import {SandboxSchema} from './sandbox'
 import type {Host} from './host'
 import type {Logger} from './logger'
 import {isPathInside} from './path'
-import type {CheckJudgeConfig, JudgeResult} from './judge'
+import type {JudgeResult} from './judge'
 
 const AnnotationSchema = z.object({
   context: z.optional(z.string()),
@@ -64,17 +64,17 @@ const CheckFileSchema = z.object({
 
 const CheckFilesSchema = z.array(CheckFileSchema)
 
-type RunCheckJudge = (config: CheckJudgeConfig) => Promise<JudgeResult>
+type GetJudgeResult = (name: string) => JudgeResult | undefined
 
 const CheckRunInputSchema = z.tuple([
   z.object({
     logger: z.custom<Logger>(),
     sandbox: SandboxSchema,
     stagedFiles: z.optional(CheckFilesSchema),
-    runJudge: z._default(
-      z.custom<RunCheckJudge>(value => typeof value === 'function'),
-      () => async () => {
-        throw new Error('runJudge is only available when running a check as part of a trial')
+    getJudgeResult: z._default(
+      z.custom<GetJudgeResult>(value => typeof value === 'function'),
+      () => () => {
+        throw new Error('getJudgeResult is only available when running a check as part of a trial')
       },
     ),
   }),
@@ -122,11 +122,11 @@ const CheckConfigRunReturnSchema = z.promise(
 )
 
 // Parsed hooks always receive a helper, but direct callers need not supply one.
-type CheckConfigRun = (...args: z.input<typeof CheckRunInputSchema>) => z.input<typeof CheckConfigRunReturnSchema>
-type CheckConfigHandler = (...args: z.infer<typeof CheckRunInputSchema>) => z.input<typeof CheckConfigRunReturnSchema>
+type CheckConfigRun = (...args: z.infer<typeof CheckRunInputSchema>) => z.input<typeof CheckConfigRunReturnSchema>
+type DirectCheckConfigRun = (...args: z.input<typeof CheckRunInputSchema>) => z.input<typeof CheckConfigRunReturnSchema>
 type ParsedCheckConfigRun = (...args: z.input<typeof CheckRunInputSchema>) => z.infer<typeof CheckConfigRunReturnSchema>
 
-const CheckConfigRunSchema: z.ZodMiniType<ParsedCheckConfigRun, CheckConfigHandler> = z.function({
+const CheckConfigRunSchema: z.ZodMiniType<ParsedCheckConfigRun, CheckConfigRun> = z.function({
   input: CheckRunInputSchema,
   output: CheckConfigRunReturnSchema,
 })
@@ -301,4 +301,13 @@ const CheckOutputSchema = z.object({
 type CheckOutput = z.infer<typeof CheckOutputSchema>
 
 export {CheckConfigSchema, CheckSchema, CheckRunSchema, CheckOutputSchema, parseCheckConfig, parseCheckRunResult}
-export type {Check, CheckConfig, CheckRun, CheckConfigRun, ParsedCheckConfigRun, CheckRunResult, CheckOutput}
+export type {
+  Check,
+  CheckConfig,
+  CheckRun,
+  CheckConfigRun,
+  DirectCheckConfigRun,
+  ParsedCheckConfigRun,
+  CheckRunResult,
+  CheckOutput,
+}

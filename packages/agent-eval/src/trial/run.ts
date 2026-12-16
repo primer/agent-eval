@@ -22,7 +22,6 @@ import {
   getJudgePrompt,
   getJudgeReportFilename,
   JudgeOutputSchema,
-  parseCheckJudgeConfig,
   parseJudgeReport,
   type Judge,
   type JudgeOutput,
@@ -98,16 +97,15 @@ async function runTrial({
     trial,
   })
 
-  const {results: checks} = await verifyStage.run({
+  const {results: judges} = await judgeStage.run({
     copilotQueue,
     copilotToken,
     sandbox,
     trial,
   })
 
-  const {results: judges} = await judgeStage.run({
-    copilotQueue,
-    copilotToken,
+  const {results: checks} = await verifyStage.run({
+    judges,
     sandbox,
     trial,
   })
@@ -210,8 +208,7 @@ const taskStage = {
 
 const verifyStage = {
   name: 'Verify',
-  async run(options: RunStageOptions) {
-    const {sandbox, trial} = options
+  async run({judges, sandbox, trial}: {judges: JudgeOutput[]; sandbox: Sandbox; trial: Trial}) {
     info('[%s] Running checks', trial.id)
 
     const results: Array<CheckOutput> = []
@@ -239,10 +236,13 @@ const verifyStage = {
           check: check.name,
         }),
         sandbox,
-        async runJudge(config) {
-          const judge = parseCheckJudgeConfig(config)
-          const {result} = await evaluateJudge(options, judge, `judge-${randomUUID()}-report.json`)
-          return result
+        getJudgeResult(name) {
+          const matches = judges.filter(output => output.judge.name === name)
+          if (matches.length > 1) {
+            throw new Error(`Multiple judges named "${name}"`)
+          }
+          const result = matches[0]?.result
+          return result === undefined ? undefined : structuredClone(result)
         },
       })
 

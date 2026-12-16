@@ -2,7 +2,7 @@ import path from 'node:path'
 import Queue from 'p-queue'
 import pino from 'pino'
 import {expect, test, vi} from 'vitest'
-import {parseCheckConfig} from '../check'
+import {parseCheckConfig, type CheckConfigRun} from '../check'
 import {VirtualHost} from '../host'
 import {parseJudgeConfig} from '../judge'
 import {withLogger} from '../logger'
@@ -174,7 +174,7 @@ test('runTrial preserves failed evaluation data and saves artifacts when walkthr
   ).resolves.toBe('{}')
 })
 
-test('a check can turn an on-demand judge verdict into a measurement before scenario judges run', async () => {
+test('checks can map configured judge results after judges run', async () => {
   const fixture = await createLifecycleFixture()
   await using sandbox = fixture.sandbox
   const rubric = {
@@ -212,15 +212,18 @@ test('a check can turn an on-demand judge verdict into a measurement before scen
     checks: [
       {
         name: 'feedback score',
-        async run({runJudge}) {
-          expect(reportPaths).toHaveLength(0)
-          const verdict = await runJudge({...rubric, model})
+        async run({getJudgeResult}) {
+          expect(reportPaths).toHaveLength(2)
+          const verdict = getJudgeResult('Search feedback')
           expect(verdict).toEqual({type: 'result', ...report})
           await expect(sandbox.exists(reportPaths[0]!)).resolves.toBe(false)
-          const invalidVerdict = await runJudge({...rubric, model})
-          if (verdict.type !== 'result' || invalidVerdict.type !== 'error') {
+          const invalidVerdict = getJudgeResult('Invalid feedback')
+          expect(getJudgeResult('missing')).toBeUndefined()
+          if (verdict?.type !== 'result' || invalidVerdict?.type !== 'error') {
             throw new Error('Expected a valid verdict followed by an invalid score')
           }
+          verdict.findings.length = 0
+          expect(getJudgeResult('Search feedback')).toEqual({type: 'result', ...report})
           return {
             measurements: [
               {type: 'measurement', value: verdict.score, annotations: [{message: verdict.rationale}]},
@@ -236,6 +239,11 @@ test('a check can turn an on-demand judge verdict into a measurement before scen
   ]
   fixture.trial.scenario.judges = [
     await parseJudgeConfig(fixture.host, fixture.trial.scenario.directory, {...rubric, model}),
+    await parseJudgeConfig(fixture.host, fixture.trial.scenario.directory, {
+      ...rubric,
+      name: 'Invalid feedback',
+      model,
+    }),
   ]
 
   const result = await runTrial({...fixture, sandbox})
@@ -245,12 +253,54 @@ test('a check can turn an on-demand judge verdict into a measurement before scen
       type: 'measurements',
       measurements: [
         {type: 'measurement', value: 1, annotations: [{message: report.rationale}]},
-        {type: 'error', message: 'Judge "Search feedback" returned an unconfigured score: 2', annotations: []},
+        {type: 'error', message: 'Judge "Invalid feedback" returned an unconfigured score: 2', annotations: []},
       ],
     },
   ])
-  expect(result.judges.map(judge => judge.result)).toEqual([{type: 'result', ...report}])
-  expect(new Set(reportPaths).size).toBe(3)
+  expect(result.judges.map(judge => judge.result)).toEqual([
+    {type: 'result', ...report},
+    {type: 'error', message: 'Judge "Invalid feedback" returned an unconfigured score: 2'},
+  ])
+  expect(new Set(reportPaths).size).toBe(2)
+})
+
+test('a judge execution failure prevents checks from running', async () => {
+  const fixture = await createLifecycleFixture()
+  await using sandbox = fixture.sandbox
+  const command = fixture.runCommand.getMockImplementation()!
+  const error = new Error('judge failed')
+  fixture.runCommand.mockImplementation(async (...call) => {
+    if (call[1]?.includes('--usage-output-file')) {
+      throw error
+    }
+    return command(...call)
+  })
+  fixture.trial.scenario.judges = [{name: 'quality', files: [], scores: [{value: 1, description: 'Good'}]}]
+  const check = vi.fn<Trial['scenario']['checks'][number]['run']>()
+  fixture.trial.scenario.checks = [{name: 'check', files: [], run: check}]
+
+  await expect(runTrial({...fixture, sandbox})).rejects.toBe(error)
+  expect(check).not.toHaveBeenCalled()
+  expect(fixture.host.fs.existsSync('/artifacts/trial')).toBe(false)
+})
+
+test('checks receive missing reports and reject ambiguous judge names', async () => {
+  const fixture = await createLifecycleFixture()
+  await using sandbox = fixture.sandbox
+  const judge = {name: 'quality', files: [], scores: [{value: 1, description: 'Good'}]}
+  fixture.trial.scenario.judges = [judge, {...judge, name: 'duplicate'}, {...judge, name: 'duplicate'}]
+  const run: CheckConfigRun = async ({getJudgeResult}) => {
+    expect(getJudgeResult('quality')).toEqual({type: 'unknown'})
+    expect(() => getJudgeResult('duplicate')).toThrow('Multiple judges named "duplicate"')
+    return {outcomes: []}
+  }
+  fixture.trial.scenario.checks = [
+    await parseCheckConfig(fixture.host, fixture.trial.scenario.directory, {name: 'check', run}),
+  ]
+
+  const result = await runTrial({...fixture, sandbox})
+
+  expect(result.judges.map(output => output.result)).toEqual([{type: 'unknown'}, {type: 'unknown'}, {type: 'unknown'}])
 })
 
 test.each([

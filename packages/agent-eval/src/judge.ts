@@ -31,12 +31,6 @@ const JudgeConfigSchema = z.object({
 
 type JudgeConfig = z.infer<typeof JudgeConfigSchema>
 
-const CheckJudgeConfigSchema = z.extend(z.omit(JudgeConfigSchema, {files: true}), {
-  files: z.optional(z.never()),
-})
-
-type CheckJudgeConfig = z.input<typeof CheckJudgeConfigSchema>
-
 const JudgeSchema = z.extend(z.omit(JudgeConfigSchema, {files: true}), {
   files: z.array(
     z.object({
@@ -47,11 +41,6 @@ const JudgeSchema = z.extend(z.omit(JudgeConfigSchema, {files: true}), {
 })
 
 type Judge = z.infer<typeof JudgeSchema>
-
-function parseCheckJudgeConfig(input: unknown): Judge {
-  const config = CheckJudgeConfigSchema.parse(input)
-  return {...config, files: []}
-}
 
 async function parseJudgeConfig(host: Host, directory: string, json: unknown): Promise<Judge> {
   const schema = z.extend(
@@ -272,7 +261,6 @@ function getJudgeReportFilename(judge: Judge): string {
 
 export {
   JudgeConfigSchema,
-  parseCheckJudgeConfig,
   parseJudgeConfig,
   JudgeSchema,
   JudgeReportSchema,
@@ -283,4 +271,4 @@ export {
   getJudgePrompt,
   getJudgeReportFilename,
 }
-export type {CheckJudgeConfig, JudgeConfig, Judge, JudgeResult, JudgeOutput}
+export type {JudgeConfig, Judge, JudgeResult, JudgeOutput}

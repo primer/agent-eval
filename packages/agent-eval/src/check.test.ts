@@ -410,17 +410,18 @@ test('parsed checks preserve callback arguments and errors', async () => {
   await expect(check.run({logger, sandbox})).rejects.toBe(error)
 })
 
-test('a check run directly cannot launch a judge without a trial runner', async () => {
+test('a check run directly cannot retrieve judge results without a trial runner', async () => {
   await using sandbox = await VirtualSandbox.create()
+  const run: CheckConfigRun = async ({getJudgeResult}) => {
+    getJudgeResult('Feedback')
+    return {measurements: []}
+  }
   const check = await parseCheckConfig(VirtualHost.create(), '/scenario', {
     name: 'feedback',
-    async run({runJudge}: {runJudge: NonNullable<Parameters<CheckConfigRun>[0]['runJudge']>}) {
-      await runJudge({name: 'Feedback', scores: [{value: 1, description: 'Clear feedback'}]})
-      return {measurements: []}
-    },
+    run,
   })
 
   await expect(check.run({logger, sandbox})).rejects.toThrow(
-    'runJudge is only available when running a check as part of a trial',
+    'getJudgeResult is only available when running a check as part of a trial',
   )
 })

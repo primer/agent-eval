@@ -18,6 +18,9 @@ vi.mock('../../docker', async importOriginal => {
         tagName: options.t ?? '',
       }
     }),
+    findImage: vi.fn<typeof original.findImage>(async () => {
+      return null
+    }),
   }
 })
 

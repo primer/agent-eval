@@ -1,6 +1,5 @@
 import path from 'node:path'
 import {CopilotRunnerSchema} from '../copilot-runner'
-import {DEFAULT_DOCKER_IMAGE} from '../sandbox'
 import type {Shard} from '../shard'
 
 const benchmarksOption = {
@@ -36,13 +35,6 @@ function getConcurrencyValue(input: string, option: string): number {
 
   return value
 }
-
-const dockerImageOption = {
-  type: 'string',
-  description:
-    'The Docker base image to layer the treatment environment on (must be a Debian-based Node image with npm, apt-get, and a node user',
-  default: DEFAULT_DOCKER_IMAGE,
-} as const
 
 const experimentsOption = {
   type: 'string',
@@ -121,7 +113,6 @@ export {
   containerConcurrencyOption,
   scenarioImageCacheSizeOption,
   getConcurrencyValue,
-  dockerImageOption,
   githubCopilotTokenOption,
   getCopilotToken,
   experimentsOption,

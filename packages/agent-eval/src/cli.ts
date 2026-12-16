@@ -2,6 +2,7 @@ import {defineCommand, runMain, type SubCommandsDef} from 'citty'
 import {agent} from './cli/commands/agent'
 import {benchmark} from './cli/commands/benchmark'
 import {experiment} from './cli/commands/experiment'
+import {sandbox} from './cli/commands/sandbox'
 import {scenario} from './cli/commands/scenario'
 import {enabled} from './feature-flag'
 import {logger, levels} from './logger'
@@ -11,6 +12,7 @@ const subCommands: SubCommandsDef = {
   agent,
   benchmark,
   experiment,
+  sandbox,
   scenario,
 }
 

@@ -1,7 +1,8 @@
 import fs from 'node:fs/promises'
 import {Readable} from 'node:stream'
 import tarStream from 'tar-stream'
-import {buildImage, getImageReference, type ImageBuild} from '../../docker'
+import {buildImage, findImage, getImageReference, type ImageBuild} from '../../docker'
+import {debug} from '../../logger'
 import {AGENT_BROWSER_DIR, DEFAULT_DOCKER_IMAGE} from '../constants'
 
 const COPILOT_CLI_VERSION = '1.0.117'
@@ -65,9 +66,25 @@ const buildargs = {
   COPILOT_CLI_VERSION,
 }
 
-let image: ImageBuild | null = null
+type ToolsImageSource = {
+  reference: string
+  files: Readonly<Record<string, Buffer>>
+}
 
-async function buildToolsImage(): Promise<ImageBuild> {
+let source: Promise<ToolsImageSource> | null = null
+
+function getToolsImageSource(): Promise<ToolsImageSource> {
+  if (source === null) {
+    source = readToolsImageSource()
+    source.catch(() => {
+      source = null
+    })
+  }
+
+  return source
+}
+
+async function readToolsImageSource(): Promise<ToolsImageSource> {
   const files = {
     'sdk-runner.cjs': await fs.readFile(new URL('../../../dist/sandbox/copilot-sdk-runner.cjs', import.meta.url)),
   }
@@ -77,6 +94,30 @@ async function buildToolsImage(): Promise<ImageBuild> {
     buildargs,
     files,
   })
+
+  return {
+    reference,
+    files,
+  }
+}
+
+/**
+ * Returns the content-addressed reference of the tools image without building
+ * it.
+ */
+async function getToolsImageReference(): Promise<string> {
+  const {reference} = await getToolsImageSource()
+  return reference
+}
+
+async function buildToolsImage(): Promise<ImageBuild> {
+  const {reference, files} = await getToolsImageSource()
+  const existing = await findImage(reference)
+  if (existing !== null) {
+    debug('Using existing tools image: %s', reference)
+    return existing
+  }
+
   const context = tarStream.pack()
   context.entry({name: 'Dockerfile'}, DOCKERFILE)
 
@@ -93,12 +134,17 @@ async function buildToolsImage(): Promise<ImageBuild> {
   })
 }
 
-async function getToolsImageBuild(): Promise<ImageBuild> {
+let image: Promise<ImageBuild> | null = null
+
+function getToolsImageBuild(): Promise<ImageBuild> {
   if (image === null) {
-    image = await buildToolsImage()
+    image = buildToolsImage()
+    image.catch(() => {
+      image = null
+    })
   }
 
   return image
 }
 
-export {getToolsImageBuild}
+export {getToolsImageBuild, getToolsImageReference}

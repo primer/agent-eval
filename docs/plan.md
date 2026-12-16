@@ -64,6 +64,20 @@ Sharding distributes work across processes or machines. Within each worker, `--c
 
 Each shard writes `output-<order>.json` and its trial artifacts. For example, shard `1/2` writes `output-1.json`.
 
+### Share the sandbox image across workers
+
+Each worker builds the shared sandbox image before its first trial. To build it once, save it as a tarball and load it on each worker:
+
+```bash
+# Build job
+agent-eval sandbox image build --output sandbox.tar
+
+# Each worker, before `plan run`
+docker load --input sandbox.tar
+```
+
+In GitHub Actions, upload `sandbox.tar` as an artifact in the job that creates the plan, then download it in each shard job. Workers reuse the loaded image when it matches their agent-eval version and base image. Otherwise, they build it again. Use `--base-image <image>` to build the sandbox from a Node.js image other than the default.
+
 ## Merge the results
 
 After all shards finish, collect their output files and artifact directories into one output directory. Preserve the directory layout so each shard manifest can resolve its trial files:

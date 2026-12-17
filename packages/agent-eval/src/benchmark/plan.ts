@@ -4,6 +4,7 @@ import {CopilotRunnerSchema} from '../copilot-runner'
 import {createPlan} from '../plan'
 import type {Plan} from '../plan'
 import {ControlTreatment, createTreatment} from '../treatment'
+import {TrialAttemptSchema} from '../trial/attempt'
 import type {Trial} from '../trial/trial'
 import type {Benchmark, Capability} from './benchmark'
 import {ModelVariantSchema} from '../model'
@@ -33,6 +34,7 @@ function createBenchmarkPlan({benchmark}: CreateBenchmarkPlanOptions): Plan<Benc
   ]
 
   return createPlan({
+    attempts: benchmark.attempts,
     trials: benchmark.models.flatMap(model => {
       return benchmark.capabilities.flatMap(capability => {
         return capability.scenarios.flatMap(scenario => {
@@ -61,6 +63,7 @@ const BenchmarkPlanManifestFileSchema = z.object({
   trials: z
     .array(
       z.object({
+        attempt: z.optional(TrialAttemptSchema),
         capabilityId: z.string(),
         id: z.string(),
         model: ModelVariantSchema,
@@ -98,6 +101,7 @@ function createBenchmarkPlanManifest({benchmark, plan}: CreateBenchmarkPlanManif
     name: benchmark.name,
     trials: plan.trials.map(trial => {
       return {
+        ...(trial.attempt ? {attempt: trial.attempt} : {}),
         capabilityId: trial.capability.id,
         id: trial.id,
         model: trial.model,
@@ -178,6 +182,7 @@ async function parseBenchmarkPlanManifest({
 
       return {
         id: trial.id,
+        ...(trial.attempt ? {attempt: trial.attempt} : {}),
         capability,
         model,
         runner: trial.runner,

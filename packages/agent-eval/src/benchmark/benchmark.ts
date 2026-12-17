@@ -16,6 +16,7 @@ type Benchmark = {
   filepath: string
   name: BenchmarkConfig['name']
   description: BenchmarkConfig['description']
+  attempts?: BenchmarkConfig['attempts']
   models: Array<ModelVariant>
   runners: BenchmarkConfig['runners']
   setup?: TreatmentSetup

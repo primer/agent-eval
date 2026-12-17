@@ -5,6 +5,7 @@ import type {Host} from '../host'
 import {ModelVariantSchema} from '../model'
 import {createPlan, type Plan} from '../plan'
 import {composeTreatmentSetup, ControlTreatment, createTreatment} from '../treatment'
+import {TrialAttemptSchema} from '../trial/attempt'
 import type {Trial} from '../trial/trial'
 import type {Experiment} from './experiment'
 import {getExperiment} from './get'
@@ -27,6 +28,7 @@ function createExperimentPlan({experiment}: CreateExperimentPlanOptions): Plan<S
   if (experiment.type === 'scenario') {
     const treatments = [ControlTreatment, ...experiment.treatments]
     return createPlan({
+      attempts: experiment.attempts,
       trials: experiment.models.flatMap(model => {
         return experiment.scenarios.flatMap(scenario => {
           return experiment.runners.flatMap(runner => {
@@ -46,6 +48,7 @@ function createExperimentPlan({experiment}: CreateExperimentPlanOptions): Plan<S
     })
   } else if (experiment.type === 'benchmark') {
     return createPlan({
+      attempts: experiment.attempts,
       trials: experiment.models.flatMap(model => {
         return experiment.runners.flatMap(runner => {
           return experiment.benchmark.capabilities.flatMap(capability => {
@@ -86,6 +89,7 @@ const ExperimentPlanManifestFileSchema = z.strictObject({
     .array(
       z.object({
         id: z.string(),
+        attempt: z.optional(TrialAttemptSchema),
         model: ModelVariantSchema,
         runner: z._default(CopilotRunnerSchema, 'copilot-cli'),
         scenarioId: z.string(),
@@ -127,6 +131,7 @@ function createExperimentPlanManifest({
       if ('capability' in trial) {
         return {
           id: trial.id,
+          ...(trial.attempt ? {attempt: trial.attempt} : {}),
           model: trial.model,
           runner: trial.runner,
           scenarioId: trial.scenario.id,
@@ -136,6 +141,7 @@ function createExperimentPlanManifest({
       } else if ('scenario' in trial) {
         return {
           id: trial.id,
+          ...(trial.attempt ? {attempt: trial.attempt} : {}),
           model: trial.model,
           runner: trial.runner,
           scenarioId: trial.scenario.id,
@@ -208,6 +214,7 @@ async function parseExperimentPlanManifest({
 
         return {
           id: trial.id,
+          ...(trial.attempt ? {attempt: trial.attempt} : {}),
           model,
           runner: trial.runner,
           scenario,
@@ -266,6 +273,7 @@ async function parseExperimentPlanManifest({
 
         return {
           id: trial.id,
+          ...(trial.attempt ? {attempt: trial.attempt} : {}),
           model,
           runner: trial.runner,
           scenario,

@@ -12,6 +12,7 @@ import {
 import {createPlanFromManifest, selectPlanTrials, runPlan} from '../../plan'
 import {DefaultHost as host} from '../../host'
 import {debug, info} from '../../logger'
+import {createAttemptReport} from '../../report/attempts'
 import {parseShard} from '../../shard'
 import {
   benchmarksOption,
@@ -64,6 +65,7 @@ const benchmarkCommand = defineCommand({
           outputs: outputFiles,
           outputDirectory,
         })
+        const attemptReport = createAttemptReport(output)
         await writeBenchmarkOutput({
           output,
           outputPath,
@@ -78,6 +80,9 @@ const benchmarkCommand = defineCommand({
         }
 
         info('Successfully merged benchmark results into: %s', path.relative(process.cwd(), outputPath))
+        if (attemptReport) {
+          process.stdout.write(`${attemptReport}\n`)
+        }
       },
     }),
     plan: defineCommand({
@@ -231,7 +236,11 @@ const benchmarkCommand = defineCommand({
               output,
               outputPath,
             })
-            process.stdout.write(`${createBenchmarkReport({benchmark: manifest.benchmark, runPlanResult})}\n`)
+            const reports = [
+              createBenchmarkReport({benchmark: manifest.benchmark, runPlanResult}),
+              createAttemptReport(output),
+            ]
+            process.stdout.write(`${reports.filter(Boolean).join('\n\n')}\n`)
           },
         }),
       },
@@ -311,7 +320,8 @@ const benchmarkCommand = defineCommand({
           output,
           outputPath,
         })
-        process.stdout.write(`${createBenchmarkReport({benchmark, runPlanResult})}\n`)
+        const reports = [createBenchmarkReport({benchmark, runPlanResult}), createAttemptReport(output)]
+        process.stdout.write(`${reports.filter(Boolean).join('\n\n')}\n`)
       },
     }),
   },

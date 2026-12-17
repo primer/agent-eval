@@ -64,6 +64,30 @@ The package root exposes schemas including `BenchmarkOutputFileSchema`,
 `ExperimentTrialOutputSchema`, plus discovery and reporting helpers. Use these
 public exports rather than assuming all result shapes are interchangeable.
 
+## Attempt reliability
+
+Set `attempts: 5` in a benchmark or experiment config to run each combination
+five times. Each attempt is a separate trial with a fresh sandbox and its own
+artifact directory. Execution retries are not additional samples. Repeated
+trial files include `attempt: {groupId, index, total}`, with a one-based index.
+Single-attempt and older records omit this field.
+
+For repeated runs, the CLI reports reliability separately for each scenario,
+treatment, model variant, runner, and capability (when applicable), for every
+`k` from `1` to the configured attempt count. Following
+[Philipp Schmid's formulas](https://www.philschmid.de/agents-pass-at-k-pass-power-k),
+with `n` attempts and `c` passes:
+
+- **Pass@k** estimates at least one success: `1 - C(n - c, k) / C(n, k)`,
+  where `C` is the binomial coefficient.
+- **Pass^k** estimates success on all `k` independent attempts: `(c / n)^k`.
+
+An attempt passes if it has at least one passing check outcome and no failing
+outcomes. Skips, measurements, and judge scores do not define success. A check
+error or the absence of any pass/fail outcome makes the attempt unscored.
+The report shows `N/A` for estimates until every attempt in the group is present
+and scored. Run `benchmark merge` or `experiment merge` to report across shards.
+
 ## Agent sessions
 
 Sessions record messages, turns, output tokens, premium requests, AI credits, API duration,

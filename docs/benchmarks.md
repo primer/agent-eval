@@ -40,6 +40,12 @@ export default defineConfig({
 })
 ```
 
+Set `attempts: 5` in the config to repeat each scenario, capability, model
+variant, runner, and treatment combination five times. The default is one
+attempt. Each attempt starts in a fresh sandbox. See
+[attempt reliability](../packages/agent-eval/docs/references/trials-and-results.md#attempt-reliability)
+for how the CLI reports Pass@k and Pass^k.
+
 ## CLI
 
 You can interact with benchmarks using the `benchmarks` subcommand of the `agent-eval` CLI. This sub-command gives you access to run benchmarks, create run plans to use for sharding, or merge the results of a plan.

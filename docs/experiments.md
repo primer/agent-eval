@@ -77,7 +77,12 @@ show a `Runner` column when SDK trials are present.
 
 Each level includes run counts, check summaries, and implementation-agent usage
 totals. Partial or sharded runs show only the groups with completed results.
-Scenario-backed experiments retain their existing report format.
+
+Set `attempts: 5` in the experiment config to repeat each trial combination,
+including control, five times in fresh sandboxes. It defaults to one, even if
+the experiment references a benchmark with a different attempt count.
+See [attempt reliability](../packages/agent-eval/docs/references/trials-and-results.md#attempt-reliability)
+for Pass@k and Pass^k reporting.
 
 On the website, experiment pages show overall treatment summaries, then
 capability summaries with their scenario results. Runner, model, and reasoning

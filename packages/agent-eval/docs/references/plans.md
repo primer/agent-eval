@@ -23,6 +23,11 @@ resource contents. Execution reloads local configurations and resolves the
 saved identifiers. Preserve the source revision, dependency versions, resource
 contents, and directory layout with the plan.
 
+Repeated trials keep their unique IDs and attempt group, index, and total in the
+plan. Changing `attempts` in a config affects new plans only. Shards can split
+an attempt group; merging recombines the trials for
+[attempt reliability](trials-and-results.md#attempt-reliability) reporting.
+
 Configuration IDs come from filenames. Capability and treatment IDs depend on
 their names. Renaming or removing referenced entities can invalidate a plan.
 

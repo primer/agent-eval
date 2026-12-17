@@ -95,6 +95,7 @@ async function listBenchmarks({
       filepath,
       name: config.name,
       description: config.description,
+      attempts: config.attempts,
       models: getModelVariants(config.models),
       runners: config.runners,
       setup: config.setup,

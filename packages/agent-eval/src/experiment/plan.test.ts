@@ -6,7 +6,7 @@ import {ExperimentConfigSchema} from './config'
 import {getExperiment} from './get'
 import {createExperimentPlan, createExperimentPlanManifest, parseExperimentPlanManifest} from './plan'
 
-function createHost(runners?: Array<CopilotRunner>) {
+function createHost(runners?: Array<CopilotRunner>, attempts?: number) {
   return VirtualHost.create({
     '/experiments/example.ts': `export default ${JSON.stringify({
       name: 'Example',
@@ -15,6 +15,7 @@ function createHost(runners?: Array<CopilotRunner>) {
       scenarios: ['example'],
       treatments: [{name: 'Skill'}],
       runners,
+      attempts,
     })}`,
     '/scenarios/example/package.json': '{}',
     '/scenarios/example/scenario.config.ts': 'export default {prompt: "Create a page"}',
@@ -185,6 +186,28 @@ test('preserves repeated experiment trial combinations with distinct IDs', async
   ])
 })
 
+test('expands and restores configured attempts in scenario experiments', async () => {
+  const options = {
+    host: createHost(undefined, 2),
+    benchmarksDirectory: '/benchmarks',
+    experimentsDirectory: '/experiments',
+    scenariosDirectory: '/scenarios',
+  }
+  const experiment = await getExperiment({...options, name: 'example'})
+  const plan = createExperimentPlan({experiment})
+  const manifest = createExperimentPlanManifest({experiment, plan})
+  const parsed = await parseExperimentPlanManifest({...options, contents: JSON.stringify(manifest)})
+  const groups = Map.groupBy(parsed.trials, trial => trial.attempt?.groupId)
+
+  expect(parsed.trials).toEqual(plan.trials)
+  expect(groups.size).toBe(4)
+  for (const trials of groups.values()) {
+    expect(trials.map(trial => trial.attempt?.index).sort()).toEqual([1, 2])
+    expect(trials[0].model).toEqual(trials[1].model)
+    expect(trials[0].treatment).toEqual(trials[1].treatment)
+  }
+})
+
 test('expands and restores benchmark experiment control, benchmark, and custom treatments', async () => {
   const host = VirtualHost.create({
     '/experiments/example.ts': `export default ${JSON.stringify({
@@ -331,3 +354,16 @@ test.each([{runners: []}, {runners: ['sdk']}, {runners: ['unknown']}])(
     ).toBe(false)
   },
 )
+
+test.each([0, -1, 1.5, '2'])('rejects invalid attempt counts: %j', attempts => {
+  expect(
+    ExperimentConfigSchema.safeParse({
+      name: 'Example',
+      description: 'Example',
+      models: ['gpt-5.5'],
+      scenarios: ['example'],
+      treatments: [],
+      attempts,
+    }).success,
+  ).toBe(false)
+})

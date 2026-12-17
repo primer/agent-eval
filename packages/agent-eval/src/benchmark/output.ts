@@ -17,10 +17,12 @@ import type {Benchmark} from './benchmark'
 import {ModelVariantSchema} from '../model'
 import {DefaultHost, type Host} from '../host'
 import {resolveTrialArtifactsPath} from '../result-path'
+import {TrialAttemptSchema} from '../trial/attempt'
 
 const BenchmarkTrialOutputSchema = z.object({
   agent: TrialAgentSchema,
   artifacts: TrialArtifactsSchema,
+  attempt: z.optional(TrialAttemptSchema),
   capabilityId: z.string(),
   checks: z._default(TrialChecksSchema, []),
   id: z.string(),
@@ -245,6 +247,7 @@ function createBenchmarkOutput({benchmark, runPlanResult}: CreateBenchmarkOutput
     result.trials.set(trial.id, {
       agent: trialResult.agent,
       artifacts: trialResult.artifacts,
+      ...(trial.attempt ? {attempt: trial.attempt} : {}),
       capabilityId: trial.capability.id,
       checks: trialResult.checks,
       id: trial.id,
@@ -331,6 +334,7 @@ async function writeBenchmarkOutput({host = DefaultHost, output, outputPath}: Wr
     const trialFile: BenchmarkTrialOutput = {
       agent: trial.agent,
       artifacts: trial.artifacts,
+      ...(trial.attempt ? {attempt: trial.attempt} : {}),
       capabilityId: trial.capabilityId,
       checks: trial.checks,
       id: trial.id,

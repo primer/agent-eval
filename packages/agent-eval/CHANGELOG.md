@@ -1,5 +1,24 @@
 # @primer/agent-eval
 
+## 0.25.0
+
+### Minor Changes
+
+- 9ee5dee: Log each trial's container memory peak, memory limit, out-of-memory kills, and disk writes, and a run summary of the lowest available host memory and free Docker disk space, to help size container concurrency.
+- 796cf39: Add `--container-memory` and `--container-cpus` options to limit the memory and CPUs of each trial container.
+- 47fe791: Write human-readable logs in CI by default. Set `AGENT_EVAL_LOG_FORMAT=json` to keep JSON logs. See the [migration guide](https://github.com/primer/agent-eval/blob/main/packages/agent-eval/docs/migrations/ci-log-format.md).
+- e1705d5: Set `attempts` in benchmark and experiment configs to repeat each trial combination and report Pass@k and Pass^k, including after merging shards.
+- e502cb6: Add `agent-eval sandbox image build` to prebuild the shared sandbox image and save it with `--output` for `docker load`. Runs reuse a loaded sandbox image instead of building it again.
+- 883a2e9: Add `createToolCallCheck` to verify whether a tool call was requested during a
+  session.
+
+  Custom check hooks receive session `messages` for event-based criteria, with
+  `isMessageType` exported to narrow known event payloads.
+
+### Patch Changes
+
+- c8abfa4: Fix Copilot CLI trials failing when an `assistant.message` event omits a tool request `type`, `interactionId`, or `turnId`.
+
 ## 0.24.0
 
 ### Minor Changes

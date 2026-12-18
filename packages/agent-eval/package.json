@@ -41,8 +41,8 @@
     "watch": "rolldown -c -w"
   },
   "dependencies": {
-    "@primer/primitives": "^11.10.0",
-    "@primer/react": "^38.48.0",
+    "@primer/primitives": "^11.10.1",
+    "@primer/react": "^38.49.0",
     "@primer/tailwind-config": "^1.0.1",
     "@tailwindcss/postcss": "^4.3.5",
     "citty": "^0.2.2",

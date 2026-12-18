@@ -10,9 +10,9 @@
   },
   "dependencies": {
     "@primer/agent-eval": "workspace:*",
-    "@primer/octicons-react": "^19.43.0",
-    "@primer/primitives": "^11.10.0",
-    "@primer/react": "^38.48.0",
+    "@primer/octicons-react": "^19.43.1",
+    "@primer/primitives": "^11.10.1",
+    "@primer/react": "^38.49.0",
     "@primer/tailwind-config": "^1.0.1",
     "next": "^16.4.6",
     "react": "19.3.1",

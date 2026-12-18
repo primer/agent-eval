@@ -248,11 +248,11 @@ importers:
   packages/agent-eval:
     dependencies:
       '@primer/primitives':
-        specifier: ^11.10.0
-        version: 11.10.0
+        specifier: ^11.10.1
+        version: 11.10.1
       '@primer/react':
-        specifier: ^38.48.0
-        version: 38.48.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-is@19.3.1)(react@19.3.1)
+        specifier: ^38.49.0
+        version: 38.49.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-is@19.3.1)(react@19.3.1)
       '@primer/tailwind-config':
         specifier: ^1.0.1
         version: 1.0.1(tailwindcss@4.3.3)
@@ -527,8 +527,8 @@ importers:
   scenarios/002-agent-uses-octicon-from-primer:
     dependencies:
       '@primer/octicons-react':
-        specifier: ^19.43.0
-        version: 19.43.0(react@19.3.1)
+        specifier: ^19.43.1
+        version: 19.43.1(react@19.3.1)
       next:
         specifier: ^16
         version: 16.4.6(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -564,8 +564,8 @@ importers:
   scenarios/003-agent-uses-form-from-primer:
     dependencies:
       '@primer/react':
-        specifier: ^38.48.0
-        version: 38.48.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-is@19.3.1)(react@19.3.1)
+        specifier: ^38.49.0
+        version: 38.49.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-is@19.3.1)(react@19.3.1)
       next:
         specifier: ^16
         version: 16.4.6(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -675,14 +675,14 @@ importers:
         specifier: workspace:*
         version: link:../packages/agent-eval
       '@primer/octicons-react':
-        specifier: ^19.43.0
-        version: 19.43.0(react@19.3.1)
+        specifier: ^19.43.1
+        version: 19.43.1(react@19.3.1)
       '@primer/primitives':
-        specifier: ^11.10.0
-        version: 11.10.0
+        specifier: ^11.10.1
+        version: 11.10.1
       '@primer/react':
-        specifier: ^38.48.0
-        version: 38.48.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-is@19.3.1)(react@19.3.1)
+        specifier: ^38.49.0
+        version: 38.49.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-is@19.3.1)(react@19.3.1)
       '@primer/tailwind-config':
         specifier: ^1.0.1
         version: 1.0.1(tailwindcss@4.3.3)
@@ -926,8 +926,8 @@ packages:
   '@github/prettier-config@0.0.6':
     resolution: {integrity: sha512-Sdb089z+QbGnFF2NivbDeaJ62ooPlD31wE6Fkb/ESjAOXSjNJo+gjqzYYhlM7G3ERJmKFZRUJYMlsqB7Tym8lQ==}
 
-  '@github/relative-time-element@5.3.0':
-    resolution: {integrity: sha512-Kz50+pULwLLaVuVkWmROvoYATF5LEA8WNaNOEedisEpORGOodXcxyFDPW0ji5b4b+f3D17rl1nrtksnSiVCbcw==}
+  '@github/relative-time-element@5.5.0':
+    resolution: {integrity: sha512-26CRhNinOPFb9D3/VJ3qk5J4K6i/f/pa42ijphWsC5Wa6iC3EKQWP4O83f11znzn1LcDMtKOiEcJ8D/LqP78Xg==}
 
   '@grpc/grpc-js@1.14.7':
     resolution: {integrity: sha512-W4W/fcBMGRVtG6dW2c7cw2mnpS3hvbBd+oQXjh2iYFTZDk1JJmcNqkM5KSaPubQpamlUUurrlb7G1s9NJeERmQ==}
@@ -1538,16 +1538,16 @@ packages:
   '@primer/live-region-element@0.8.1':
     resolution: {integrity: sha512-g7bNs9R2A2LfETMOWYsvtT0b5Q/QLM1Fz1vrTcWa5r2LbEhrPm7cZV5pEOleFKiGybrYWmdXteV2sBAQLXuxvg==}
 
-  '@primer/octicons-react@19.43.0':
-    resolution: {integrity: sha512-mzT4wWv69iNIyQ7ldoZlVW0SW8HwjsmghZQIhYR9Wt8u5R+35/f+Z276h8yfSL4AmWca6/zuzM+1wrcTEtW7OQ==}
+  '@primer/octicons-react@19.43.1':
+    resolution: {integrity: sha512-04FQ5Dy8hLVxvI+MHN3fuyt6/OokHSuQSKmPelHTJ0lczcQU1tPak+yBD+eWLOYitHpRcsM9LyneR2sCdIpYQQ==}
     peerDependencies:
       react: '>=16.3'
 
-  '@primer/primitives@11.10.0':
-    resolution: {integrity: sha512-ihZxIst4Izry284StKFjpbYvX6R/IBFTLu+qiuAmR93PsKF2hdjoabhSYwKI8iCxOUx94jVP55bI3NoY7STjYQ==}
+  '@primer/primitives@11.10.1':
+    resolution: {integrity: sha512-JY18zbxWucJx0xbUlVjYl1fER2jRadMhZPkbHada2fbNicnjdkEWtuoilIPbEYE7qFc+kqWpO8mGoYPyexVbvw==}
 
-  '@primer/react@38.48.0':
-    resolution: {integrity: sha512-6+Co9WGKsmp68HfDNg9lEI31NbhiYGtCUz9HKG/OJSnhstjJRnBfYGDUR5GB5rLRQZvl5AfMsdT8Lkki/aIZPw==}
+  '@primer/react@38.49.0':
+    resolution: {integrity: sha512-4xf3Pziz9YWGGdccpUwBQIEvcNajaZgla0LvHsStGt2ExCIPDEjVB9t7WadBdE/hgE1Wh+COfcLcxKo/UoHQPw==}
     engines: {node: '>=12', npm: '>=7'}
     peerDependencies:
       '@types/react': 18.x || 19.x
@@ -4756,7 +4756,7 @@ snapshots:
 
   '@github/prettier-config@0.0.6': {}
 
-  '@github/relative-time-element@5.3.0': {}
+  '@github/relative-time-element@5.5.0': {}
 
   '@grpc/grpc-js@1.14.7':
     dependencies:
@@ -5235,22 +5235,22 @@ snapshots:
     dependencies:
       '@lit-labs/ssr-dom-shim': 1.6.0
 
-  '@primer/octicons-react@19.43.0(react@19.3.1)':
+  '@primer/octicons-react@19.43.1(react@19.3.1)':
     dependencies:
       react: 19.3.1
 
-  '@primer/primitives@11.10.0': {}
+  '@primer/primitives@11.10.1': {}
 
-  '@primer/react@38.48.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-is@19.3.1)(react@19.3.1)':
+  '@primer/react@38.49.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-is@19.3.1)(react@19.3.1)':
     dependencies:
       '@github/mini-throttle': 2.1.1
-      '@github/relative-time-element': 5.3.0
+      '@github/relative-time-element': 5.5.0
       '@lit-labs/react': 1.2.1
       '@oddbird/popover-polyfill': 0.7.3
       '@primer/behaviors': 1.10.3
       '@primer/live-region-element': 0.8.1
-      '@primer/octicons-react': 19.43.0(react@19.3.1)
-      '@primer/primitives': 11.10.0
+      '@primer/octicons-react': 19.43.1(react@19.3.1)
+      '@primer/primitives': 11.10.1
       '@tanstack/react-virtual': 3.14.6(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       clsx: 2.1.1
       color2k: 2.0.4

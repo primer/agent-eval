@@ -21,7 +21,7 @@
     "eslint-plugin-github": "^6.1.2",
     "globals": "^17.15.0",
     "playwright": "1.65.1",
-    "prettier": "^3.9.10",
+    "prettier": "^3.10.2",
     "rolldown": "^1.4.0",
     "turbo": "^2.11.10",
     "typescript": "^6.0.3",

@@ -18,6 +18,24 @@ permissions:
   contents: read
 
 jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up mise
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: 2026.12.14
+      - name: Check Rust formatting
+        run: cargo fmt --all --check
+      - name: Lint Rust
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Test Rust
+        run: cargo nextest run --workspace --locked
+      - name: Test Rust documentation
+        run: cargo test --workspace --doc --locked
+
   internal-mirror:
     runs-on: ubuntu-latest
     steps:
@@ -97,6 +115,10 @@ jobs:
           cache: true
           node-version-file: '.nvmrc'
           require-lockfile: true
+      - name: Set up mise
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: 2026.12.14
       - name: restore turbo cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -132,6 +154,10 @@ jobs:
           cache: true
           node-version-file: '.nvmrc'
           require-lockfile: true
+      - name: Set up mise
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: 2026.12.14
       - name: restore turbo cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -161,6 +187,10 @@ jobs:
           cache: true
           node-version-file: '.nvmrc'
           require-lockfile: true
+      - name: Set up mise
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: 2026.12.14
       - name: Run tests
         run: pnpm exec turbo run test -- --run
 
@@ -204,6 +234,10 @@ jobs:
           cache: true
           node-version-file: '.nvmrc'
           require-lockfile: true
+      - name: Set up mise
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: 2026.12.14
       - name: restore turbo cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

@@ -1,6 +1,8 @@
 # Build folders
 dist/
 .turbo/
+target/
+*.node
 
 # Editor
 .DS_Store

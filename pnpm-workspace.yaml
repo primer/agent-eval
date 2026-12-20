@@ -11,5 +11,7 @@ packages:
   - 'benchmarks'
   - 'experiments'
   - 'packages/*'
+  - 'packages/agent-eval-native/npm/*'
+  - 'packages/agent-eval-cli/npm/*'
   - 'scenarios/*'
   - 'website'

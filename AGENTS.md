@@ -52,6 +52,28 @@
 
 ## Code
 
+### Experimental Rust workspace
+
+- Use mise to install Rust from `rust-toolchain.toml` and nextest (`mise install`).
+- `crates/agent-eval` owns declarative config parsing; `crates/cli` owns CLI
+  commands and the `agent-eval` binary. The CLI library returns output and exit
+  status without terminating its caller.
+- `packages/agent-eval-native` and `packages/agent-eval-cli` contain N-API
+  adapters and private npm scaffolds. Platform packages live in their `npm/`
+  directories. Changesets versions each adapter with its platform packages; they
+  remain private until the publication pipeline is ready. The published
+  TypeScript package is unchanged.
+- Track parity and intentional differences in `crates/agent-eval/MIGRATION.md`.
+  Unsupported functionality must fail explicitly, not silently drop callbacks
+  or return successful placeholder results.
+- Use `cargo nextest run --workspace`, `cargo test --workspace --doc`,
+  `cargo fmt --all --check`, and
+  `cargo clippy --workspace --all-targets -- -D warnings` for Rust checks.
+  Native package runtime tests run through Turbo's test task; Vitest type tests
+  run through its type-check task.
+
+### Shared conventions
+
 - Before changing lifecycle code, identify its observable contract and the
   consequences for failure and cleanup. Load the architecture skill and the
   testing skill when changing its tests.

@@ -1,0 +1,63 @@
+{
+  "name": "@primer/agent-eval-cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "files": [
+    "bin",
+    "*.js",
+    "*.d.ts",
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  },
+  "bin": {
+    "agent-eval": "bin/agent-eval.js"
+  },
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "build": "napi build --platform --release --binary-only --output-dir dist",
+    "test": "vitest",
+    "lint:npm": "publint",
+    "type-check": "vitest run --typecheck.only"
+  },
+  "napi": {
+    "binaryName": "agent-eval-cli",
+    "targets": [
+      "x86_64-apple-darwin",
+      "aarch64-apple-darwin",
+      "x86_64-pc-windows-msvc",
+      "aarch64-pc-windows-msvc",
+      "x86_64-unknown-linux-gnu",
+      "aarch64-unknown-linux-gnu",
+      "x86_64-unknown-linux-musl",
+      "aarch64-unknown-linux-musl"
+    ]
+  },
+  "dependencies": {
+    "@primer/agent-eval-native": "workspace:*"
+  },
+  "devDependencies": {
+    "@napi-rs/cli": "3.12.0",
+    "publint": "^0.3.25",
+    "typescript": "^6.0.3",
+    "vitest": "5.1.2"
+  },
+  "optionalDependencies": {
+    "@primer/agent-eval-cli-darwin-x64": "workspace:*",
+    "@primer/agent-eval-cli-darwin-arm64": "workspace:*",
+    "@primer/agent-eval-cli-win32-x64-msvc": "workspace:*",
+    "@primer/agent-eval-cli-win32-arm64-msvc": "workspace:*",
+    "@primer/agent-eval-cli-linux-x64-gnu": "workspace:*",
+    "@primer/agent-eval-cli-linux-arm64-gnu": "workspace:*",
+    "@primer/agent-eval-cli-linux-x64-musl": "workspace:*",
+    "@primer/agent-eval-cli-linux-arm64-musl": "workspace:*"
+  }
+}

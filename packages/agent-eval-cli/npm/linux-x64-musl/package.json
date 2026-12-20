@@ -1,0 +1,11 @@
+{
+  "name": "@primer/agent-eval-cli-linux-x64-musl",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "os": ["linux"],
+  "cpu": ["x64"],
+  "libc": ["musl"],
+  "main": "agent-eval-cli.linux-x64-musl.node",
+  "files": ["*.node"]
+}

@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {"noEmit": true},
+  "include": ["*.d.ts", "test/*.test-d.ts"]
+}

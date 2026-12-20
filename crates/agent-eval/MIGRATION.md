@@ -3,7 +3,9 @@
 This is a draft implementation inventory, not a consumer migration guide.
 `@primer/agent-eval` remains the supported TypeScript implementation. Nothing
 here replaces its exports, binary, configuration, or execution behavior.
-The new crates and npm packages are private, version `0.0.0`, and unpublished.
+The new crates and npm packages are private and unpublished. Changesets tracks
+the adapter packages and versions each one with its platform packages, without
+publishing or tagging them while they are private.
 
 ## Boundaries
 
@@ -48,6 +50,7 @@ sharing host-specific binaries. Cargo still reuses its compilation cache.
 Try the scaffold from the repository:
 
 ```sh
+mise install
 pnpm exec turbo run build --filter=@primer/agent-eval-cli
 cargo run -p agent-eval-cli -- --help
 cargo run -p agent-eval-cli -- config scenario ./scenario.json
@@ -130,7 +133,8 @@ Add focused positive and negative tests as each TODO lands.
 ```sh
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo test --workspace --locked
+cargo nextest run --workspace --locked
+cargo test --workspace --doc --locked
 pnpm exec turbo run test -- --run --project=agent-eval-native --project=agent-eval-cli
 pnpm exec turbo run lint lint:npm type-check
 ```

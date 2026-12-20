@@ -1,0 +1,5 @@
+[tools]
+cargo-nextest = "0.9.154"
+
+[settings]
+idiomatic_version_file_enable_tools = ["rust"]

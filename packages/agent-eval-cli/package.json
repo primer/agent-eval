@@ -26,7 +26,7 @@
     "build": "napi build --platform --release --binary-only --output-dir dist",
     "test": "vitest",
     "lint:npm": "publint",
-    "type-check": "tsc --ignoreConfig --noEmit --strict --skipLibCheck --module nodenext index.d.ts"
+    "type-check": "vitest run --typecheck.only"
   },
   "napi": {
     "binaryName": "agent-eval-cli",
@@ -48,7 +48,7 @@
     "@napi-rs/cli": "3.12.0",
     "publint": "^0.3.25",
     "typescript": "^6.0.3",
-    "vitest": "^5.1.2"
+    "vitest": "5.1.2"
   },
   "optionalDependencies": {
     "@primer/agent-eval-cli-darwin-x64": "workspace:*",

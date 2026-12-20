@@ -1,0 +1,20 @@
+[package]
+name = "agent-eval-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "agent-eval"
+path = "src/main.rs"
+
+[dependencies]
+agent-eval.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

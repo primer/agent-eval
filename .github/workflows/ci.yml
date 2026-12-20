@@ -18,6 +18,22 @@ permissions:
   contents: read
 
 jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Rust
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy
+          rustup default 1.100.1
+      - name: Check Rust formatting
+        run: cargo fmt --all --check
+      - name: Lint Rust
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Test Rust
+        run: cargo test --workspace --locked
+
   internal-mirror:
     runs-on: ubuntu-latest
     steps:
@@ -161,6 +177,10 @@ jobs:
           cache: true
           node-version-file: '.nvmrc'
           require-lockfile: true
+      - name: Set up Rust for native package tests
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.100.1
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: Run tests
         run: pnpm exec turbo run test -- --run
 

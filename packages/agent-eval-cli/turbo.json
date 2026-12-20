@@ -1,0 +1,23 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "cache": false,
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/Cargo.toml",
+        "$TURBO_ROOT$/Cargo.lock",
+        "$TURBO_ROOT$/rust-toolchain.toml",
+        "$TURBO_ROOT$/crates/agent-eval/**",
+        "$TURBO_ROOT$/crates/cli/**"
+      ],
+      "env": ["CARGO_BUILD_TARGET"],
+      "passThroughEnv": ["CARGO_HOME", "RUSTUP_HOME"],
+      "outputs": ["dist/**"]
+    },
+    "test": {"dependsOn": ["build"], "outputs": []},
+    "lint:npm": {"dependsOn": ["build"], "outputs": []},
+    "type-check": {"outputs": []}
+  }
+}

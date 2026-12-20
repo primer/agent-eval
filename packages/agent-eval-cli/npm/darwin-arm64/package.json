@@ -1,0 +1,10 @@
+{
+  "name": "@primer/agent-eval-cli-darwin-arm64",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "os": ["darwin"],
+  "cpu": ["arm64"],
+  "main": "agent-eval-cli.darwin-arm64.node",
+  "files": ["*.node"]
+}

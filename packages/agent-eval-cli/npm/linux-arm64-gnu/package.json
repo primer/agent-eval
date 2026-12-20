@@ -1,0 +1,11 @@
+{
+  "name": "@primer/agent-eval-cli-linux-arm64-gnu",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "os": ["linux"],
+  "cpu": ["arm64"],
+  "libc": ["glibc"],
+  "main": "agent-eval-cli.linux-arm64-gnu.node",
+  "files": ["*.node"]
+}

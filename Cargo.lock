@@ -26,10 +26,12 @@ dependencies = [
 name = "agent-eval-cli-node"
 version = "0.0.0"
 dependencies = [
+ "agent-eval",
  "agent-eval-cli",
  "napi",
  "napi-build",
  "napi-derive",
+ "serde_json",
 ]
 
 [[package]]

@@ -8,6 +8,25 @@ pub struct CliOutput {
 }
 
 #[napi]
+pub fn parse_config(kind: String, json: String) -> napi::Result<String> {
+    let kind = match kind.as_str() {
+        "benchmark" => agent_eval::ConfigKind::Benchmark,
+        "experiment" => agent_eval::ConfigKind::Experiment,
+        "scenario" => agent_eval::ConfigKind::Scenario,
+        _ => {
+            return Err(napi::Error::new(
+                napi::Status::InvalidArg,
+                format!("Unsupported config kind: {kind}"),
+            ));
+        }
+    };
+    let config = agent_eval::parse_config(kind, &json)
+        .map_err(|error| napi::Error::new(napi::Status::InvalidArg, error.to_string()))?;
+    serde_json::to_string(&config)
+        .map_err(|error| napi::Error::new(napi::Status::GenericFailure, error.to_string()))
+}
+
+#[napi]
 pub fn run(args: Vec<String>) -> CliOutput {
     let output = agent_eval_cli::run(args);
     CliOutput {

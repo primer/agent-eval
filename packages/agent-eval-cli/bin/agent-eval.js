@@ -2,7 +2,7 @@
 import {run} from '../index.js'
 
 try {
-  const {exitCode, stdout, stderr} = run(process.argv.slice(2))
+  const {exitCode, stdout, stderr} = await run(process.argv.slice(2))
   process.stdout.write(stdout)
   process.stderr.write(stderr)
   process.exitCode = exitCode

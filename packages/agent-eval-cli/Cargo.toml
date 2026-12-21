@@ -10,9 +10,11 @@ publish.workspace = true
 crate-type = ["cdylib"]
 
 [dependencies]
+agent-eval.workspace = true
 agent-eval-cli.workspace = true
 napi.workspace = true
 napi-derive.workspace = true
+serde_json.workspace = true
 
 [build-dependencies]
 napi-build.workspace = true

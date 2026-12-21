@@ -7,12 +7,72 @@ import {fileURLToPath} from 'node:url'
 import {test} from 'vitest'
 import {run} from '../index.js'
 
-test('the CLI binding returns help without terminating Node', () => {
-  const output = run(['--help'])
+test('the CLI binding returns help without terminating Node', async () => {
+  const output = await run(['--help'])
   assert.equal(output.exitCode, 0)
   assert.match(output.stdout, /Experimental Rust/)
   assert.equal(output.stderr, '')
-  assert.equal(run(['experiment', 'run', 'example']).exitCode, 1)
+  assert.equal((await run(['experiment', 'run', 'example'])).exitCode, 1)
+})
+
+test('the executable loads named and default config modules', () => {
+  const directory = mkdtempSync(path.join(tmpdir(), 'agent-eval-rust-modules-'))
+  try {
+    const executable = fileURLToPath(new URL('../bin/agent-eval.js', import.meta.url))
+    const named = path.join(directory, 'scenario.mjs')
+    writeFileSync(named, 'export const scenario = {prompt: "Create a page"}')
+    const namedOutput = spawnSync(process.execPath, [executable, 'config', 'scenario', named], {
+      encoding: 'utf8',
+    })
+    assert.equal(namedOutput.status, 0, namedOutput.stderr)
+    assert.deepEqual(JSON.parse(namedOutput.stdout), {
+      prompt: 'Create a page',
+      tags: [],
+      checks: [],
+      judges: [],
+    })
+
+    const defaultExport = path.join(directory, 'experiment.cjs')
+    writeFileSync(
+      defaultExport,
+      'module.exports = {name: "comparison", description: "", models: [], scenarios: [], treatments: []}',
+    )
+    const defaultOutput = spawnSync(process.execPath, [executable, 'config', 'experiment', defaultExport], {
+      encoding: 'utf8',
+    })
+    assert.equal(defaultOutput.status, 0, defaultOutput.stderr)
+    assert.deepEqual(JSON.parse(defaultOutput.stdout), {
+      name: 'comparison',
+      description: '',
+      models: [],
+      scenarios: [],
+      treatments: [],
+      runners: ['copilot-cli'],
+    })
+
+    const typescript = path.join(directory, 'scenario.ts')
+    writeFileSync(typescript, 'export default {prompt: "Create from TypeScript"}')
+    const typescriptOutput = spawnSync(process.execPath, [executable, 'config', 'scenario', typescript], {
+      encoding: 'utf8',
+    })
+    assert.equal(typescriptOutput.status, 0, typescriptOutput.stderr)
+    assert.deepEqual(JSON.parse(typescriptOutput.stdout), {
+      prompt: 'Create from TypeScript',
+      tags: [],
+      checks: [],
+      judges: [],
+    })
+
+    const missing = path.join(directory, 'scenario.js')
+    writeFileSync(missing, 'export const unrelated = {}')
+    const missingOutput = spawnSync(process.execPath, [executable, 'config', 'scenario', missing], {
+      encoding: 'utf8',
+    })
+    assert.equal(missingOutput.status, 1)
+    assert.match(missingOutput.stderr, /does not export scenario or default/)
+  } finally {
+    rmSync(directory, {recursive: true, force: true})
+  }
 })
 
 test('the executable parses configs and preserves failure exit codes', () => {

@@ -28,7 +28,27 @@ pub fn parse_config(kind: String, json: String) -> napi::Result<String> {
 
 #[napi]
 pub fn run(args: Vec<String>) -> CliOutput {
+    agent_eval_cli::init_tracing();
     let output = agent_eval_cli::run(args);
+    CliOutput {
+        exit_code: u32::from(output.exit_code),
+        stdout: output.stdout,
+        stderr: output.stderr,
+    }
+}
+
+#[napi(js_name = "runWithScenarioConfig")]
+pub fn run_with_scenario_config(
+    args: Vec<String>,
+    config_json: String,
+    config_path: String,
+) -> CliOutput {
+    agent_eval_cli::init_tracing();
+    let output = agent_eval_cli::run_with_scenario_config(
+        args,
+        config_json,
+        std::path::PathBuf::from(config_path),
+    );
     CliOutput {
         exit_code: u32::from(output.exit_code),
         stdout: output.stdout,

@@ -1,8 +1,9 @@
-use std::{ffi::OsString, path::PathBuf};
+use std::{ffi::OsString, path::PathBuf, sync::Once};
 
-use agent_eval::{ConfigKind, parse_config};
+use agent_eval::{ConfigKind, parse_config, scenario_image::build_scenario_image};
 use clap::{Parser, Subcommand, ValueEnum};
 use thiserror::Error;
+use tracing_subscriber::EnvFilter;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -99,7 +100,11 @@ enum ScenarioCommand {
 
 #[derive(Debug, Subcommand)]
 enum ScenarioImageCommand {
-    Build { name: String },
+    Build {
+        name: String,
+        #[arg(short, long, default_value = "./scenarios")]
+        scenarios: PathBuf,
+    },
     Clean { name: Option<String> },
 }
 
@@ -141,6 +146,10 @@ pub enum CliError {
         "TODO: {0} is not implemented in the Rust scaffold; use @primer/agent-eval for execution"
     )]
     Unsupported(&'static str),
+    #[error("{0}")]
+    ScenarioImage(#[from] agent_eval::scenario_image::ScenarioImageError),
+    #[error("could not initialize async runtime: {0}")]
+    Runtime(std::io::Error),
 }
 
 /// The embedding process owns presentation and exit; this library never exits.
@@ -153,6 +162,23 @@ pub struct CliOutput {
 
 /// Arguments exclude the executable name, as in `process.argv.slice(2)`.
 pub fn run(args: impl IntoIterator<Item = impl Into<OsString> + Clone>) -> CliOutput {
+    run_internal(args, None)
+}
+
+/// Runs a scenario image build using declarative config data loaded by the
+/// Node embedding adapter. The standalone binary instead reads scenario JSON.
+pub fn run_with_scenario_config(
+    args: impl IntoIterator<Item = impl Into<OsString> + Clone>,
+    config_json: String,
+    config_path: PathBuf,
+) -> CliOutput {
+    run_internal(args, Some((config_json, config_path)))
+}
+
+fn run_internal(
+    args: impl IntoIterator<Item = impl Into<OsString> + Clone>,
+    scenario_config: Option<(String, PathBuf)>,
+) -> CliOutput {
     let cli = match Cli::try_parse_from(
         std::iter::once(OsString::from("agent-eval")).chain(args.into_iter().map(Into::into)),
     ) {
@@ -173,7 +199,7 @@ pub fn run(args: impl IntoIterator<Item = impl Into<OsString> + Clone>) -> CliOu
             };
         }
     };
-    match execute(cli.command) {
+    match execute(cli.command, scenario_config) {
         Ok(stdout) => CliOutput {
             exit_code: 0,
             stdout,
@@ -187,7 +213,10 @@ pub fn run(args: impl IntoIterator<Item = impl Into<OsString> + Clone>) -> CliOu
     }
 }
 
-fn execute(command: Command) -> Result<String, CliError> {
+fn execute(
+    command: Command,
+    scenario_config: Option<(String, PathBuf)>,
+) -> Result<String, CliError> {
     match command {
         Command::Config { kind, file } => {
             if file.extension().is_none_or(|extension| extension != "json") {
@@ -206,8 +235,92 @@ fn execute(command: Command) -> Result<String, CliError> {
         // TODO: Add owned, bounded execution with cancellation and drain-before-cleanup.
         Command::Benchmark { .. } => Err(CliError::Unsupported("benchmark workloads")),
         Command::Experiment { .. } => Err(CliError::Unsupported("experiment workloads")),
-        Command::Scenario { .. } => Err(CliError::Unsupported("scenario workloads and images")),
+        Command::Scenario {
+            command:
+                ScenarioCommand::Image {
+                    command:
+                        ScenarioImageCommand::Build {
+                            name,
+                            scenarios,
+                        },
+                },
+        } => {
+            let scenarios = std::fs::canonicalize(&scenarios).map_err(|source| CliError::Read {
+                path: scenarios.clone(),
+                source,
+            })?;
+            let (config_json, config_path) = match scenario_config {
+                Some(config) => config,
+                None => read_scenario_json(&scenarios, &name)?,
+            };
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .map_err(CliError::Runtime)?;
+            let image = runtime.block_on(build_scenario_image(
+                &scenarios,
+                &name,
+                &config_path,
+                &config_json,
+            ))?;
+            Ok(format!("Built scenario image: {image}\n"))
+        }
+        Command::Scenario { .. } => Err(CliError::Unsupported("scenario workloads and image clean")),
         Command::Sandbox { .. } => Err(CliError::Unsupported("sandbox images")),
         Command::Agent { .. } => Err(CliError::Unsupported("agent setup")),
     }
+}
+
+fn read_scenario_json(
+    scenarios_directory: &std::path::Path,
+    scenario_id: &str,
+) -> Result<(String, PathBuf), CliError> {
+    let scenario_directory = scenarios_directory.join(scenario_id);
+    let config_path = scenario_directory.join("scenario.config.json");
+    match std::fs::read_to_string(&config_path) {
+        Ok(json) => Ok((json, config_path)),
+        Err(source) if source.kind() == std::io::ErrorKind::NotFound => {
+            let module_config = [
+                "scenario.config.ts",
+                "scenario.config.js",
+                "scenario.config.mjs",
+                "scenario.config.cjs",
+            ]
+            .into_iter()
+            .map(|name| scenario_directory.join(name))
+            .find(|path| path.is_file());
+            if let Some(path) = module_config {
+                Err(CliError::Unsupported(if path.extension().is_some_and(|ext| ext == "ts") {
+                    "JavaScript/TypeScript scenario config loading; use the Node CLI adapter"
+                } else {
+                    "JavaScript scenario config loading; use the Node CLI adapter"
+                }))
+            } else {
+                Err(CliError::Read {
+                    path: config_path,
+                    source,
+                })
+            }
+        }
+        Err(source) => Err(CliError::Read {
+            path: config_path,
+            source,
+        }),
+    }
+}
+
+/// Initializes process-level tracing once. Libraries emit spans but do not
+/// install global subscribers.
+pub fn init_tracing() {
+    static INITIALIZE: Once = Once::new();
+    INITIALIZE.call_once(|| {
+        let filter = EnvFilter::try_from_env("AGENT_EVAL_LOG")
+            .or_else(|_| EnvFilter::try_from_env("RUST_LOG"))
+            .unwrap_or_else(|_| EnvFilter::new("warn"));
+        let _ = tracing_subscriber::fmt()
+            .with_env_filter(filter)
+            .with_writer(std::io::stderr)
+            .with_ansi(false)
+            .try_init();
+    });
 }

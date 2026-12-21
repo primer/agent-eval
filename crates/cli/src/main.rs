@@ -1,6 +1,7 @@
 use std::io::{self, Write};
 
 fn main() -> std::process::ExitCode {
+    agent_eval_cli::init_tracing();
     let output = agent_eval_cli::run(std::env::args_os().skip(1));
     if let Err(error) = io::stdout().lock().write_all(output.stdout.as_bytes()) {
         eprintln!("error: could not write stdout: {error}");

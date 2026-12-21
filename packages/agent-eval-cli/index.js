@@ -70,5 +70,30 @@ export async function run(args) {
       }
     }
   }
+  if (args[0] === 'scenario' && args[1] === 'image' && args[2] === 'build' && args[3]) {
+    try {
+      const scenariosArg = args.findIndex(value => value === '--scenarios' || value === '-s')
+      const scenariosOption = args.find(value => value.startsWith('--scenarios='))
+      const scenariosDirectory = path.resolve(
+        scenariosOption?.slice('--scenarios='.length) ??
+          (scenariosArg === -1 ? './scenarios' : (args[scenariosArg + 1] ?? './scenarios')),
+      )
+      const scenarioDirectory = path.join(scenariosDirectory, args[3])
+      const configPath = ['.ts', '.js', '.mjs', '.cjs']
+        .map(extension => path.join(scenarioDirectory, `scenario.config${extension}`))
+        .find(existsSync)
+      if (configPath !== undefined) {
+        const input = await loadConfigModule('scenario', configPath)
+        return binding.runWithScenarioConfig(args, serializeConfig(input), configPath)
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      return {
+        exitCode: 1,
+        stdout: '',
+        stderr: `error: scenario config ${args[3]}: ${message}\n`,
+      }
+    }
+  }
   return binding.run(args)
 }

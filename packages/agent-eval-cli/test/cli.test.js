@@ -97,3 +97,21 @@ test('the executable parses configs and preserves failure exit codes', () => {
     rmSync(directory, {recursive: true, force: true})
   }
 })
+
+test('scenario image builds load TypeScript scenario modules through Node', async () => {
+  const directory = mkdtempSync(path.join(tmpdir(), 'agent-eval-scenario-module-'))
+  try {
+    const scenarioDirectory = path.join(directory, 'demo')
+    const configPath = path.join(scenarioDirectory, 'scenario.config.ts')
+    const {mkdirSync} = await import('node:fs')
+    mkdirSync(scenarioDirectory)
+    writeFileSync(configPath, 'export default {prompt: "Build image", image: {dockerfile: "missing"}}')
+
+    const output = await run(['scenario', 'image', 'build', 'demo', '--scenarios', directory])
+    assert.equal(output.exitCode, 1)
+    assert.equal(output.stdout, '')
+    assert.match(output.stderr, /demo.*Dockerfile|Dockerfile.*demo/)
+  } finally {
+    rmSync(directory, {recursive: true, force: true})
+  }
+})

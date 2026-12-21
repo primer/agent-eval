@@ -12,11 +12,18 @@ publish = false
 [workspace.dependencies]
 agent-eval = { path = "crates/agent-eval" }
 agent-eval-cli = { path = "crates/cli" }
+bollard = "0.22.0"
+futures-util = "0.3.31"
 clap = { version = "4.6.10", features = ["derive"] }
+sha2 = "0.11.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_path_to_error = "0.1"
+tar = { version = "0.4.47", default-features = false }
 thiserror = "2"
+tokio = { version = "1.55.0", features = ["io-util", "net", "rt", "time"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 napi = { version = "3.17.0", default-features = false, features = ["napi8"] }
 napi-derive = "3.8.0"
 napi-build = "2.7.0"

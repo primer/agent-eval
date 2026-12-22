@@ -38,6 +38,10 @@ const models = [
     reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'],
   },
   {
+    name: 'claude-opus-5.6',
+    reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+  },
+  {
     name: 'claude-sonnet-4.6',
     reasoningEfforts: ['low', 'medium', 'high', 'max'],
   },
@@ -47,6 +51,10 @@ const models = [
   },
   {
     name: 'claude-sonnet-5.5',
+    reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+  },
+  {
+    name: 'claude-sonnet-5.6',
     reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'],
   },
   {
@@ -273,6 +281,14 @@ const ModelVariantConfigSchema = z.union([
   z.object({
     name: z.literal(models[28].name),
     reasoningEfforts: z.optional(z.array(z.enum(models[28].reasoningEfforts))),
+  }),
+  z.object({
+    name: z.literal(models[29].name),
+    reasoningEfforts: z.optional(z.array(z.enum(models[29].reasoningEfforts))),
+  }),
+  z.object({
+    name: z.literal(models[30].name),
+    reasoningEfforts: z.optional(z.array(z.enum(models[30].reasoningEfforts))),
   }),
 ])
 

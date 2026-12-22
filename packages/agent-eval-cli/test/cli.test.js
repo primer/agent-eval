@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
-import {mkdtempSync, writeFileSync, rmSync} from 'node:fs'
+import {existsSync, mkdirSync, mkdtempSync, writeFileSync, rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -93,6 +93,46 @@ test('the executable parses configs and preserves failure exit codes', () => {
     assert.equal(invalid.status, 1)
     assert.match(invalid.stderr, /prompt.*blank/)
     assert.equal(invalid.stdout, '')
+  } finally {
+    rmSync(directory, {recursive: true, force: true})
+  }
+})
+
+test('scenario image builds load TypeScript scenario modules through Node', async () => {
+  const directory = mkdtempSync(path.join(tmpdir(), 'agent-eval-scenario-module-'))
+  try {
+    const scenarioDirectory = path.join(directory, 'demo')
+    const configPath = path.join(scenarioDirectory, 'scenario.config.ts')
+    mkdirSync(scenarioDirectory)
+    writeFileSync(configPath, 'export default {prompt: "Build image", image: {dockerfile: "missing"}}')
+
+    const output = await run(['scenario', 'image', 'build', 'demo', '--scenarios', directory])
+    assert.equal(output.exitCode, 1)
+    assert.equal(output.stdout, '')
+    assert.match(output.stderr, /demo.*Dockerfile|Dockerfile.*demo/)
+  } finally {
+    rmSync(directory, {recursive: true, force: true})
+  }
+})
+
+test('scenario image builds reject config modules outside the scenarios directory', async () => {
+  const directory = mkdtempSync(path.join(tmpdir(), 'agent-eval-scenario-escape-'))
+  try {
+    const scenariosDirectory = path.join(directory, 'scenarios')
+    const outsideDirectory = path.join(directory, 'outside')
+    const markerPath = path.join(directory, 'module-was-loaded')
+    mkdirSync(scenariosDirectory)
+    mkdirSync(outsideDirectory)
+    writeFileSync(
+      path.join(outsideDirectory, 'scenario.config.cjs'),
+      `require('node:fs').writeFileSync(${JSON.stringify(markerPath)}, 'loaded'); module.exports = {prompt: 'outside'}`,
+    )
+
+    const output = await run(['scenario', 'image', 'build', '../outside', '--scenarios', scenariosDirectory])
+    assert.equal(output.exitCode, 1)
+    assert.equal(output.stdout, '')
+    assert.match(output.stderr, /Invalid scenario name/)
+    assert.equal(existsSync(markerPath), false)
   } finally {
     rmSync(directory, {recursive: true, force: true})
   }

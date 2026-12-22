@@ -1,0 +1,9 @@
+{
+  "dockerfile": "FROM node:26.10.0-slim\n\nCOPY --chown=node:node . .\n",
+  "context": "/workspace/scenarios/example",
+  "buildargs": {
+    "NODE_ENV": "test",
+    "ZED": "last"
+  },
+  "expectedTag": "aec5cd1217d4ead7"
+}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
-import {mkdtempSync, writeFileSync, rmSync} from 'node:fs'
+import {mkdirSync, mkdtempSync, writeFileSync, rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -103,7 +103,6 @@ test('scenario image builds load TypeScript scenario modules through Node', asyn
   try {
     const scenarioDirectory = path.join(directory, 'demo')
     const configPath = path.join(scenarioDirectory, 'scenario.config.ts')
-    const {mkdirSync} = await import('node:fs')
     mkdirSync(scenarioDirectory)
     writeFileSync(configPath, 'export default {prompt: "Build image", image: {dockerfile: "missing"}}')
 

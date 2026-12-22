@@ -3,6 +3,7 @@ use std::{ffi::OsString, path::PathBuf, sync::Once};
 use agent_eval::{ConfigKind, parse_config, scenario_image::build_scenario_image};
 use clap::{Parser, Subcommand, ValueEnum};
 use thiserror::Error;
+use tracing::{info, info_span};
 use tracing_subscriber::EnvFilter;
 
 #[derive(Debug, Parser)]
@@ -105,7 +106,9 @@ enum ScenarioImageCommand {
         #[arg(short, long, default_value = "./scenarios")]
         scenarios: PathBuf,
     },
-    Clean { name: Option<String> },
+    Clean {
+        name: Option<String>,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -130,6 +133,12 @@ enum AgentCommand {
 pub enum CliError {
     #[error("could not read config {path}: {source}")]
     Read {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("could not resolve scenarios directory {path}: {source}")]
+    ScenariosDirectory {
         path: PathBuf,
         #[source]
         source: std::io::Error,
@@ -238,17 +247,16 @@ fn execute(
         Command::Scenario {
             command:
                 ScenarioCommand::Image {
-                    command:
-                        ScenarioImageCommand::Build {
-                            name,
-                            scenarios,
-                        },
+                    command: ScenarioImageCommand::Build { name, scenarios },
                 },
         } => {
-            let scenarios = std::fs::canonicalize(&scenarios).map_err(|source| CliError::Read {
-                path: scenarios.clone(),
-                source,
-            })?;
+            let scenarios =
+                agent_eval::scenario_image::absolute_path(&scenarios).map_err(|source| {
+                    CliError::ScenariosDirectory {
+                        path: scenarios.clone(),
+                        source,
+                    }
+                })?;
             let (config_json, config_path) = match scenario_config {
                 Some(config) => config,
                 None => read_scenario_json(&scenarios, &name)?,
@@ -257,15 +265,25 @@ fn execute(
                 .enable_all()
                 .build()
                 .map_err(CliError::Runtime)?;
+            let span = info_span!(
+                "scenario_image_build",
+                scenario_id = %name,
+                image_tag = tracing::field::Empty
+            );
+            let _entered = span.enter();
             let image = runtime.block_on(build_scenario_image(
                 &scenarios,
                 &name,
                 &config_path,
                 &config_json,
             ))?;
+            span.record("image_tag", image.as_str());
+            info!(scenario_id = %name, image_tag = %image, "Built scenario image");
             Ok(format!("Built scenario image: {image}\n"))
         }
-        Command::Scenario { .. } => Err(CliError::Unsupported("scenario workloads and image clean")),
+        Command::Scenario { .. } => {
+            Err(CliError::Unsupported("scenario workloads and image clean"))
+        }
         Command::Sandbox { .. } => Err(CliError::Unsupported("sandbox images")),
         Command::Agent { .. } => Err(CliError::Unsupported("agent setup")),
     }
@@ -290,11 +308,13 @@ fn read_scenario_json(
             .map(|name| scenario_directory.join(name))
             .find(|path| path.is_file());
             if let Some(path) = module_config {
-                Err(CliError::Unsupported(if path.extension().is_some_and(|ext| ext == "ts") {
-                    "JavaScript/TypeScript scenario config loading; use the Node CLI adapter"
-                } else {
-                    "JavaScript scenario config loading; use the Node CLI adapter"
-                }))
+                Err(CliError::Unsupported(
+                    if path.extension().is_some_and(|ext| ext == "ts") {
+                        "JavaScript/TypeScript scenario config loading; use the Node CLI adapter"
+                    } else {
+                        "JavaScript scenario config loading; use the Node CLI adapter"
+                    },
+                ))
             } else {
                 Err(CliError::Read {
                     path: config_path,

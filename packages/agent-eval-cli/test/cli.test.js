@@ -128,14 +128,7 @@ test('scenario image builds reject config modules outside the scenarios director
       `require('node:fs').writeFileSync(${JSON.stringify(markerPath)}, 'loaded'); module.exports = {prompt: 'outside'}`,
     )
 
-    const output = await run([
-      'scenario',
-      'image',
-      'build',
-      '../outside',
-      '--scenarios',
-      scenariosDirectory,
-    ])
+    const output = await run(['scenario', 'image', 'build', '../outside', '--scenarios', scenariosDirectory])
     assert.equal(output.exitCode, 1)
     assert.equal(output.stdout, '')
     assert.match(output.stderr, /Invalid scenario name/)

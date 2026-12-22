@@ -1,5 +1,5 @@
 import {loadNative} from '@primer/agent-eval-native/loader'
-import {existsSync, statSync} from 'node:fs'
+import {existsSync, realpathSync, statSync} from 'node:fs'
 import path from 'node:path'
 import {pathToFileURL} from 'node:url'
 
@@ -78,13 +78,34 @@ export async function run(args) {
         scenariosOption?.slice('--scenarios='.length) ??
           (scenariosArg === -1 ? './scenarios' : (args[scenariosArg + 1] ?? './scenarios')),
       )
-      const scenarioDirectory = path.join(scenariosDirectory, args[3])
+      const scenarioDirectory = path.resolve(scenariosDirectory, args[3])
+      const relativeScenario = path.relative(scenariosDirectory, scenarioDirectory)
+      if (
+        !relativeScenario ||
+        relativeScenario !== args[3] ||
+        relativeScenario === '..' ||
+        relativeScenario.startsWith(`..${path.sep}`) ||
+        path.isAbsolute(relativeScenario)
+      ) {
+        throw new Error(`Invalid scenario name: ${args[3]}`)
+      }
       const configPath = ['.ts', '.js', '.mjs', '.cjs']
         .map(extension => path.join(scenarioDirectory, `scenario.config${extension}`))
         .find(existsSync)
       if (configPath !== undefined) {
-        const input = await loadConfigModule('scenario', configPath)
-        return binding.runWithScenarioConfig(args, serializeConfig(input), configPath)
+        const realScenariosDirectory = realpathSync(scenariosDirectory)
+        const realConfigPath = realpathSync(configPath)
+        const relativeConfig = path.relative(realScenariosDirectory, realConfigPath)
+        if (
+          !relativeConfig ||
+          relativeConfig === '..' ||
+          relativeConfig.startsWith(`..${path.sep}`) ||
+          path.isAbsolute(relativeConfig)
+        ) {
+          throw new Error(`Scenario config must remain inside ${scenariosDirectory}`)
+        }
+        const input = await loadConfigModule('scenario', realConfigPath)
+        return binding.runWithScenarioConfig(args, serializeConfig(input), realConfigPath)
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)

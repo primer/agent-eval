@@ -132,16 +132,20 @@ fn scenario_resolution_traces_do_not_pollute_cli_stdout() -> Result<(), Box<dyn 
         .with_ansi(false)
         .with_span_events(tracing_subscriber::fmt::format::FmtSpan::NEW)
         .finish();
-    let output = tracing::subscriber::with_default(subscriber, || {
-        run([
-            "scenario",
-            "image",
-            "build",
-            "demo",
-            "--scenarios",
-            &scenarios,
-        ])
-    });
+    let output = std::thread::spawn(move || {
+        tracing::subscriber::with_default(subscriber, || {
+            run([
+                "scenario",
+                "image",
+                "build",
+                "demo",
+                "--scenarios",
+                &scenarios,
+            ])
+        })
+    })
+    .join()
+    .map_err(|_| io::Error::other("trace capture thread panicked"))?;
     assert_eq!(output.exit_code, 1);
     assert!(output.stdout.is_empty());
     assert!(output.stderr.contains("Dockerfile"));

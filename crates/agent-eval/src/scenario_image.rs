@@ -1,4 +1,5 @@
 use std::{
+    cmp::Ordering,
     collections::{BTreeMap, HashMap, HashSet},
     fs, io,
     path::{Component, Path, PathBuf},
@@ -515,6 +516,8 @@ fn image_tag_hash(
         hash.update(context.to_string_lossy().as_bytes());
         hash.update([0]);
     }
+    let mut build_args: Vec<_> = build_args.iter().collect();
+    build_args.sort_by(|(left, _), (right, _)| typescript_locale_compare(left, right));
     for (key, value) in build_args {
         hash.update(key.as_bytes());
         hash.update([0]);
@@ -526,6 +529,16 @@ fn image_tag_hash(
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect::<String>()
+}
+
+fn typescript_locale_compare(left: &str, right: &str) -> Ordering {
+    left.to_ascii_lowercase()
+        .cmp(&right.to_ascii_lowercase())
+        .then_with(|| {
+            left.bytes()
+                .map(|byte| byte.is_ascii_uppercase())
+                .cmp(right.bytes().map(|byte| byte.is_ascii_uppercase()))
+        })
 }
 
 fn pack_context(
@@ -714,6 +727,7 @@ impl DockerAdapter {
         Docker::connect_with_local_defaults().map(|docker| Self { docker })
     }
 
+    #[cfg(test)]
     async fn image_exists(&self, image: &str) -> Result<bool, bollard::errors::Error> {
         match self
             .docker
@@ -869,22 +883,6 @@ impl DockerAdapter {
             build_arg_names = ?plan.build_args.keys().collect::<Vec<_>>()
         );
         async {
-            if self
-                .image_exists(&plan.image_tag)
-                .await
-                .map_err(|source| ScenarioImageError::Docker {
-                    scenario: plan.scenario_id.clone(),
-                    image_tag: plan.image_tag.clone(),
-                    stage: "checking existing image",
-                    source,
-                })?
-            {
-                info!(scenario_id = %plan.scenario_id, image_tag = %plan.image_tag, "Using existing scenario image");
-                return Ok(BuiltImage {
-                    tag_name: plan.image_tag.clone(),
-                    owner: None,
-                });
-            }
             let owner = unique_owner();
             let mut labels: HashMap<String, String> = plan.labels.clone().into_iter().collect();
             labels.insert(BUILD_OWNER_LABEL.to_owned(), owner.clone());
@@ -1315,6 +1313,24 @@ mod tests {
     }
 
     #[test]
+    fn image_tag_matches_typescript_locale_order_for_mixed_case_args() {
+        let build_args = BTreeMap::from([
+            ("B".to_owned(), "upper-b".to_owned()),
+            ("a".to_owned(), "lower-a".to_owned()),
+            ("A".to_owned(), "upper-a".to_owned()),
+            ("b".to_owned(), "lower-b".to_owned()),
+        ]);
+        assert_eq!(
+            image_tag_hash(
+                "FROM node:26.10.0-slim\n\nCOPY --chown=node:node . .\n",
+                Some(Path::new("/workspace/scenarios/example")),
+                &build_args,
+            ),
+            "dabbbb70411f893d"
+        );
+    }
+
+    #[test]
     fn default_and_reference_images_generate_the_expected_dockerfile() -> Result<(), Box<dyn Error>>
     {
         let fixture = Fixture::new()?;
@@ -1472,41 +1488,90 @@ mod tests {
             Some(r#"{"dockerfile":"Dockerfile","context":"."}"#),
             Some("FROM scratch\nCOPY payload.txt /payload.txt\n"),
         )?;
-        let plan = plan_scenario_image(&scenario, None, None)?;
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?;
         let outcome = runtime.block_on(async {
             let docker = DockerAdapter::connect().map_err(|error| error.to_string())?;
-            let built = docker
-                .build(&plan)
-                .await
-                .map_err(|error| error.to_string())?;
-            if built.owner.is_none() {
-                return Err("integration tag unexpectedly pre-existed".to_owned());
+            let mut owners = Vec::new();
+            let result = async {
+                let first_plan = plan_scenario_image(&scenario, None, None)
+                    .map_err(|error| error.to_string())?;
+                let first = docker
+                    .build(&first_plan)
+                    .await
+                    .map_err(|error| error.to_string())?;
+                let first_owner = first
+                    .owner
+                    .ok_or_else(|| "first build has no build owner".to_owned())?;
+                let tag = first.tag_name;
+                owners.push((tag.clone(), first_owner.clone()));
+                let first_image = docker
+                    .docker
+                    .inspect_image(&tag, None::<bollard::query_parameters::InspectImageOptions>)
+                    .await
+                    .map_err(|error| error.to_string())?;
+
+                fs::write(directory.join("payload.txt"), "changed scenario")
+                    .map_err(|error| error.to_string())?;
+                let second_plan = plan_scenario_image(&scenario, None, None)
+                    .map_err(|error| error.to_string())?;
+                if second_plan.image_tag != tag {
+                    return Err("scenario content unexpectedly changed the image tag".to_owned());
+                }
+                let second = docker
+                    .build(&second_plan)
+                    .await
+                    .map_err(|error| error.to_string())?;
+                let second_owner = second
+                    .owner
+                    .ok_or_else(|| "second build has no build owner".to_owned())?;
+                owners.push((tag.clone(), second_owner.clone()));
+                let second_image = docker
+                    .docker
+                    .inspect_image(&tag, None::<bollard::query_parameters::InspectImageOptions>)
+                    .await
+                    .map_err(|error| error.to_string())?;
+                if first_image.id == second_image.id {
+                    return Err("scenario content change did not rebuild the image".to_owned());
+                }
+
+                docker
+                    .remove_if_owned(&scenario.id, &tag, &first_owner)
+                    .await
+                    .map_err(|error| error.to_string())?;
+                if !docker
+                    .image_exists(&tag)
+                    .await
+                    .map_err(|error| error.to_string())?
+                {
+                    return Err("cleanup removed an image owned by a different build".to_owned());
+                }
+                docker
+                    .remove_if_owned(&scenario.id, &tag, "different-build-owner")
+                    .await
+                    .map_err(|error| error.to_string())?;
+                if !docker
+                    .image_exists(&tag)
+                    .await
+                    .map_err(|error| error.to_string())?
+                {
+                    return Err("cleanup removed an image owned by another run".to_owned());
+                }
+                Ok::<(), String>(())
             }
-            let tag = built.tag_name;
-            let owner = built
-                .owner
-                .ok_or_else(|| "built image has no build owner".to_owned())?;
-            let other_owner_cleanup = docker
-                .remove_if_owned(&scenario.id, &tag, "different-build-owner")
-                .await
-                .map_err(|error| error.to_string());
-            if let Err(error) = other_owner_cleanup {
-                let _ = docker.remove_if_owned(&scenario.id, &tag, &owner).await;
-                return Err(error);
+            .await;
+            let mut cleanup_error = None;
+            for (tag, owner) in owners.into_iter().rev() {
+                if let Err(error) = docker.remove_if_owned(&scenario.id, &tag, &owner).await {
+                    cleanup_error.get_or_insert_with(|| error.to_string());
+                }
             }
-            let remained = docker.image_exists(&tag).await;
-            let cleanup = docker
-                .remove_if_owned(&scenario.id, &tag, &owner)
-                .await
-                .map_err(|error| error.to_string());
-            cleanup?;
-            if !remained.map_err(|error| error.to_string())? {
-                return Err("cleanup removed an image owned by a different build".to_owned());
+            match (result, cleanup_error) {
+                (Err(error), _) => Err(error),
+                (Ok(()), Some(error)) => Err(error),
+                (Ok(()), None) => Ok(()),
             }
-            Ok::<(), String>(())
         });
         assert!(outcome.is_ok(), "{outcome:?}");
         Ok(())

@@ -45,7 +45,7 @@ jobs:
         run: pnpm exec turbo run build lint:npm --filter=@primer/agent-eval
       - name: Publish canary and create GitHub prerelease
         id: release
-        uses: changesets/action/publish@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+        uses: changesets/action/publish@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
         with:
           script: pnpm changeset publish --tag canary
           create-github-releases: true

@@ -22,7 +22,7 @@ export default defineConfig({
   name: 'Example benchmark',
   description: 'An illustrative benchmark showing how to use @primer/agent-eval',
   models: ['gpt-5.6-sol', 'claude-opus-5'],
-  async setup({sandox}) {
+  async setup({sandbox}) {
     // Run the setup necessary for your benchmark, like adding an MCP server
     await sandbox.addMcpServer('acme', {
       type: 'local',
@@ -48,6 +48,6 @@ for how the CLI reports Pass@k and Pass^k.
 
 ## CLI
 
-You can interact with benchmarks using the `benchmarks` subcommand of the `agent-eval` CLI. This sub-command gives you access to run benchmarks, create run plans to use for sharding, or merge the results of a plan.
+You can interact with benchmarks using the `benchmark` subcommand of the `agent-eval` CLI. This sub-command gives you access to run benchmarks, create run plans to use for sharding, or merge the results of a plan.
 
-Use `agent-eval benchmarks --help` to see the available commands and options.
+Use `agent-eval benchmark --help` to see the available commands and options.

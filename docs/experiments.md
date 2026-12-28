@@ -52,9 +52,9 @@ export default defineConfig({
 
 ## CLI
 
-You can interact with experiments using the `experiments` subcommand of the `agent-eval` CLI. This sub-command gives you access to run experiments, create run plans to use for sharding, or merge the results of a plan.
+You can interact with experiments using the `experiment` subcommand of the `agent-eval` CLI. This sub-command gives you access to run experiments, create run plans to use for sharding, or merge the results of a plan.
 
-Use `agent-eval experiments --help` to see the available commands and options.
+Use `agent-eval experiment --help` to see the available commands and options.
 
 ## Reports
 

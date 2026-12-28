@@ -106,8 +106,9 @@ overrides. Configuration filenames identify benchmarks and experiments;
 scenario directory names identify scenarios. Display names describe them.
 
 Use `@primer/agent-eval/benchmark`, `/experiment`, and `/scenario` for their
-respective `defineConfig` helpers. Use `/sandbox` for public sandbox runtime and
-types. The package root exports discovery and result-reading/report helpers.
+respective `defineConfig` helpers. Use the supplied sandbox in setup and check
+hooks; the package root exports the `Sandbox` type. The package root also
+exports discovery and result-reading/report helpers.
 Do not import unpublished `src/` internals.
 
 ## The upstream repository

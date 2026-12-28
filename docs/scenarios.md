@@ -191,7 +191,7 @@ Use `image` to customize the environment where a scenario runs. This is useful w
 
 If you omit `image`, agent-eval uses its default Node.js image, copies in the scenario files, and runs the default setup to install dependencies and build the starting project.
 
-The default setup uses npm unless the project's `package.json` sets `packageManager` to a versioned pnpm or Yarn release, such as `"pnpm@10.1.0"` or `"yarn@4.6.0"`. Those managers run through Corepack, which the sandbox provides.
+The default setup uses npm unless the project's `package.json` sets `packageManager` to a versioned pnpm or Yarn release, such as `"pnpm@10.1.0"` or `"yarn@4.6.0"`. Agent-eval uses mise to install and run the specified package manager version.
 
 #### Use an existing image
 
@@ -265,7 +265,7 @@ Files declared in a check's or judge's `files` option are excluded from the buil
 
 Setting `image` disables the default scenario setup. Install dependencies and build the starting project in your Dockerfile or in a scenario `setup` callback. An explicit `setup` callback also replaces the default setup when `image` is omitted.
 
-Images built from `AGENT_EVAL_BASE_IMAGE`, image references, and the default image all share one sandbox base per Node.js image. For a Dockerfile that uses another base, agent-eval adds its Copilot tools and sandbox configuration on top of the scenario image, which uses more disk space for each scenario. The sandbox expects a Debian-compatible base with `apt-get`, npm, and a `node` user and group with UID/GID `1000`. The `copilot-sdk` runner uses the image's `node`, which must be Node.js `^20.19.0 || >=22.12.0`. It also installs Corepack for pnpm or Yarn selected through `package.json`. The Debian-based official Node.js images are a starting point; Alpine images are not supported by this setup.
+Images built from `AGENT_EVAL_BASE_IMAGE`, image references, and the default image all share one sandbox base per Node.js image. For a Dockerfile that uses another base, agent-eval adds its Copilot tools and sandbox configuration on top of the scenario image, which uses more disk space for each scenario. The sandbox expects a Debian-compatible base with `apt-get`, npm, and a `node` user and group with UID/GID `1000`. The `copilot-sdk` runner uses the image's `node`, which must be Node.js `^20.19.0 || >=22.12.0`. It uses mise to install pnpm or Yarn versions selected through `package.json`. The Debian-based official Node.js images are a starting point; Alpine images are not supported by this setup.
 
 ## Verify the criterion
 
